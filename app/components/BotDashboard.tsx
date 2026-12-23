@@ -147,7 +147,7 @@ export default function BotDashboard() {
             const qty = Number(p.qty), entry = Number(p.entry_price);
             const pnl = (p.side === "LONG" ? current - entry : entry - current) * qty;
             const margin = Number(p.margin) || (entry * qty / (Number(p.leverage) || 50));
-            return { ...p, mark: current, pnl, roi: margin > 0 ? pnl / margin * 100 : 0, hasLiveMark };
+            return { ...p, mark: current, pnl, margin, roi: margin > 0 ? pnl / margin * 100 : 0, hasLiveMark };
           });
           const unrealized = markedPositions.reduce((sum,p)=>sum+p.pnl,0);
           const cash = Number(paper.account?.balance ?? 10000);
