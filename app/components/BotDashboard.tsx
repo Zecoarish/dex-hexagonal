@@ -140,8 +140,8 @@ export default function BotDashboard() {
         <div className="mt-3 grid grid-cols-2 gap-3"><div className="rounded-lg bg-black/20 p-3"><p className="text-xs text-zinc-500">Cash balance</p><p className="font-mono text-xl">${(paper.account?.balance??10000).toFixed(2)}</p></div><div className="rounded-lg bg-black/20 p-3"><p className="text-xs text-zinc-500">Realized PnL</p><p className="font-mono text-xl">${(paper.account?.realized_pnl??0).toFixed(2)}</p></div></div>
         <div className="mt-3 flex flex-wrap gap-2"><button disabled={paperBusy||paper.settings.enabled===1} onClick={()=>paperAction("start")} className="rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-black disabled:opacity-40">Start paper bot</button><button disabled={paperBusy||paper.settings.enabled!==1} onClick={()=>paperAction("stop")} className="rounded-lg border border-white/15 px-4 py-2 text-sm disabled:opacity-40">Stop bot</button><button disabled={paperBusy} onClick={()=>paperAction("reset")} className="rounded-lg border border-red-400/30 px-4 py-2 text-sm text-red-300 disabled:opacity-40">Reset $10k</button></div>
         {paperError&&<p className="mt-2 text-sm text-red-300">{paperError}</p>}
-        <p className="mt-3 text-[11px] leading-5 text-zinc-500">Strategy: 15m EMA 9/21 crossover · max 5 positions · risk 0.5% per position · stop 1.5% · target 3%. Cron evaluates every 15 minutes once deployed.</p>
-        <h3 className="mt-4 text-sm font-semibold">Open positions ({paper.positions.length}/5)</h3>{paper.positions.length===0?<p className="mt-2 text-xs text-zinc-500">No open positions.</p>:<div className="mt-2 space-y-2">{paper.positions.map(p=><div key={p.id} className="rounded-lg bg-black/20 p-3 text-xs"><b>{p.symbol} · {p.side}</b><p className="mt-1 text-zinc-400">Entry {p.entry_price} · SL {p.stop_price} · TP {p.take_price}</p></div>)}</div>}
+        <p className="mt-3 text-[11px] leading-5 text-zinc-500">AGGRESSIVE PAPER MODE: simulated 50x leverage · 15m EMA 9/21 crossover · scan top 100 markets by volume · max 20 open positions · risk 0.5% per position · initial stop 1.5%. No fixed TP: hold while momentum persists, then exit on confirmed opposite EMA crossover or ATR-based trailing stop. Cron evaluates every 15 minutes once deployed.</p>
+        <h3 className="mt-4 text-sm font-semibold">Open positions ({paper.positions.length}/20)</h3>{paper.positions.length===0?<p className="mt-2 text-xs text-zinc-500">No open positions.</p>:<div className="mt-2 space-y-2">{paper.positions.map(p=><div key={p.id} className="rounded-lg bg-black/20 p-3 text-xs"><b>{p.symbol} · {p.side}</b><p className="mt-1 text-zinc-400">Entry {p.entry_price} · Trailing SL {p.stop_price} · TP Dynamic</p></div>)}</div>}
         <h3 className="mt-4 text-sm font-semibold">Recent events</h3>{paper.events.slice(0,6).map((e,i)=><p key={i} className="mt-2 text-xs text-zinc-400">{e.event} {e.symbol||""} — {e.detail}</p>)}
       </section>}
       <section className="mt-3 rounded-xl border border-white/10 bg-[#121820] p-4">
@@ -177,7 +177,7 @@ export default function BotDashboard() {
                 </tbody>
               </table>
             </div>
-            <p className="mt-3 text-[11px] text-zinc-500">{market.notice} Showing the 40 highest-volume pairs; scanner universe count is shown above.</p>
+            <p className="mt-3 text-[11px] text-zinc-500">{market.notice} Showing the 40 highest-volume pairs in the dashboard; the paper bot scans up to 100 highest-volume markets per cycle.</p>
           </>
         )}
       </section>
