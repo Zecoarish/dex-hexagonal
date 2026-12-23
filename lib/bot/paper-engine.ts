@@ -49,6 +49,11 @@ async function ensureSchema(DB: any) {
     DB.prepare(`CREATE TABLE IF NOT EXISTS bot_cron_lock (
       id INTEGER PRIMARY KEY CHECK (id = 1), owner TEXT NOT NULL, locked_until INTEGER NOT NULL
     )`),
+    DB.prepare(`CREATE TABLE IF NOT EXISTS bot_paper_equity (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT NOT NULL,
+      ts INTEGER NOT NULL, balance REAL NOT NULL, equity REAL NOT NULL,
+      realized_pnl REAL NOT NULL
+    )`),
   ]);
 }
 
@@ -216,6 +221,28 @@ export async function runPaperCycle(env: Env) {
         ]);
         openBySymbol.set(symbol, { id });
         processed++;
+      }
+
+      // Persist account equity snapshots for the performance chart (realized balance + open-position PnL).
+      const latestOpen = await DB.prepare(
+        "SELECT symbol, side, qty, entry_price FROM bot_paper_positions WHERE email = ? AND status = 'OPEN'"
+      ).bind(user.email).all();
+      const priceBySymbol = new Map(markets.map((m: any) => [m.symbol, m.lastPrice]));
+      let unrealized = 0;
+      for (const p of (latestOpen.results || []) as any[]) {
+        const mark = Number(priceBySymbol.get(p.symbol));
+        if (!Number.isFinite(mark) || mark <= 0) continue;
+        unrealized += p.side === "LONG"
+          ? (mark - Number(p.entry_price)) * Number(p.qty)
+          : (Number(p.entry_price) - mark) * Number(p.qty);
+      }
+      const freshAccount = await DB.prepare(
+        "SELECT balance, realized_pnl FROM bot_paper_accounts WHERE email = ?"
+      ).bind(user.email).first() as { balance: number; realized_pnl: number } | null;
+      if (freshAccount) {
+        await DB.prepare(
+          "INSERT INTO bot_paper_equity (email, ts, balance, equity, realized_pnl) VALUES (?, ?, ?, ?, ?)"
+        ).bind(user.email, Date.now(), freshAccount.balance, freshAccount.balance + unrealized, freshAccount.realized_pnl).run();
       }
     }
     return { users: users.length, processed, scannedPairs: markets.length, candlePairs: candlesBySymbol.size };
