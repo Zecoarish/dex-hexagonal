@@ -4,6 +4,7 @@ import React, { FormEvent, useEffect, useState } from "react";
 import {
   Menu,
   X,
+  Bot as BotIcon,
   LineChart as LineChartIcon,
   ArrowLeftRight,
   ArrowDownToLine,
@@ -11,12 +12,13 @@ import {
 } from "lucide-react";
 import TradeApp from "./components/TradeApp";
 import PortfolioView from "./components/PortfolioView";
+import BotDashboard from "./components/BotDashboard";
 import { HexagonalLogo } from "./components/HexagonalLogo";
 import { usePersistentAuth } from "./hooks/usePersistentAuth";
 import { TradingProvider, useTrading } from "./context/TradingContext";
 import { fmt } from "./lib/trading";
 
-type View = "trade" | "portfolio";
+type View = "trade" | "portfolio" | "bot";
 
 function AppHeader({
   view,
@@ -121,6 +123,7 @@ function AppHeader({
         <div className="absolute left-0 top-full mt-1 ml-2 z-50 w-56 bg-[#121820] border border-white/10 rounded-xl p-2 shadow-2xl">
           {navItem("trade", "Trade", ArrowLeftRight)}
           {navItem("portfolio", "Portfolio", LineChartIcon)}
+          {navItem("bot", "Bot Trading", BotIcon)}
           <div className="my-1 border-t border-white/[0.06]" />
           {comingSoonItem("Deposit", ArrowDownToLine)}
           {comingSoonItem("Withdraw", ArrowUpFromLine)}
@@ -180,7 +183,7 @@ export default function TradePage() {
       <TradingProvider key={session.email} userKey={session.email!}>
         <div className="min-h-screen bg-[#0B0F14] text-white">
           <AppHeader view={view} setView={setView} logout={logout} />
-          {view === "trade" ? <TradeApp /> : <PortfolioView />}
+          {view === "trade" ? <TradeApp /> : view === "portfolio" ? <PortfolioView /> : <BotDashboard />}
         </div>
       </TradingProvider>
     );
