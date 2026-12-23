@@ -1,0 +1,96 @@
+type Env = { DB: any };
+const INFO = "https://api.hyperliquid.xyz/info";
+const START = 10000;
+const FEE = 0.0005; // Binance USDⓈ-M regular-user taker assumption per fill
+const STRATEGIES = ["EMA_CROSS", "BREAKOUT", "TREND_PULLBACK"] as const;
+type Strategy = typeof STRATEGIES[number];
+
+async function info(body: unknown) {
+  const r = await fetch(INFO, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: AbortSignal.timeout(8000) });
+  if (!r.ok) throw new Error("Hyperliquid HTTP " + r.status);
+  return r.json();
+}
+function ema(a: number[], n: number) { const k=2/(n+1); return a.reduce((p,v,i)=>i===0?v:v*k+p*(1-k),a[0]); }
+function signalFor(s: Strategy, c: number[]): "LONG"|"SHORT"|null {
+  if (c.length < 30) return null;
+  const last=c[c.length-1], prev=c[c.length-2];
+  if (s==="EMA_CROSS") {
+    const f=ema(c.slice(-20),9), sl=ema(c.slice(-25),21), pf=ema(c.slice(-21,-1),9), ps=ema(c.slice(-26,-1),21);
+    return pf<=ps&&f>sl?"LONG":pf>=ps&&f<sl?"SHORT":null;
+  }
+  if (s==="BREAKOUT") {
+    const prior=c.slice(-21,-1), hi=Math.max(...prior), lo=Math.min(...prior);
+    return last>hi?"LONG":last<lo?"SHORT":null;
+  }
+  const trend=ema(c.slice(-25),21), fast=ema(c.slice(-12),9);
+  const up=trend>ema(c.slice(-30),26), down=trend<ema(c.slice(-30),26);
+  if (up && prev<fast && last>fast) return "LONG";
+  if (down && prev>fast && last<fast) return "SHORT";
+  return null;
+}
+async function schema(DB:any) {
+ await DB.batch([
+  DB.prepare(`CREATE TABLE IF NOT EXISTS bot_comp_settings(email TEXT PRIMARY KEY, enabled INTEGER NOT NULL DEFAULT 0, started_at INTEGER, ends_at INTEGER, fee_rate REAL NOT NULL DEFAULT 0.0005)`),
+  DB.prepare(`CREATE TABLE IF NOT EXISTS bot_comp_accounts(email TEXT NOT NULL,strategy TEXT NOT NULL,balance REAL NOT NULL DEFAULT 10000,gross_pnl REAL NOT NULL DEFAULT 0,fees REAL NOT NULL DEFAULT 0,net_pnl REAL NOT NULL DEFAULT 0,PRIMARY KEY(email,strategy))`),
+  DB.prepare(`CREATE TABLE IF NOT EXISTS bot_comp_positions(id TEXT PRIMARY KEY,email TEXT NOT NULL,strategy TEXT NOT NULL,symbol TEXT NOT NULL,side TEXT NOT NULL,qty REAL NOT NULL,entry REAL NOT NULL,margin REAL NOT NULL,leverage REAL NOT NULL,entry_fee REAL NOT NULL,opened_at INTEGER NOT NULL,status TEXT NOT NULL DEFAULT 'OPEN',exit REAL,exit_fee REAL,gross REAL,net REAL,closed_at INTEGER)`),
+  DB.prepare(`CREATE TABLE IF NOT EXISTS bot_comp_events(id INTEGER PRIMARY KEY AUTOINCREMENT,email TEXT NOT NULL,strategy TEXT NOT NULL,event TEXT NOT NULL,symbol TEXT,detail TEXT,ts INTEGER NOT NULL)`)
+ ]);
+}
+export async function runCompetitionCycle(env:Env) {
+ const DB=env.DB; if(!DB) throw new Error("D1 unavailable"); await schema(DB);
+ const now=Date.now();
+ const users=await DB.prepare("SELECT email,fee_rate,ends_at FROM bot_comp_settings WHERE enabled=1 AND ends_at>?").bind(now).all();
+ if(!users.results?.length) return {users:0};
+ const payload=await info({type:"metaAndAssetCtxs"}) as [any,any[]];
+ const universe=payload[0]?.universe||[], ctx=payload[1]||[];
+ const markets=universe.map((a:any,i:number)=>({symbol:String(a.name),price:Number(ctx[i]?.markPx||ctx[i]?.midPx),vol:Number(ctx[i]?.dayNtlVlm||0)})).filter((m:any)=>m.symbol&&m.price>0&&Number.isFinite(m.price)).sort((a:any,b:any)=>b.vol-a.vol).slice(0,40);
+ const closes=new Map<string,number[]>();
+ for(let i=0;i<markets.length;i+=5) {
+  const batch=markets.slice(i,i+5);
+  const vals=await Promise.all(batch.map(async(m:any)=>{try{const x=await info({type:"candleSnapshot",req:{coin:m.symbol,interval:"15m",startTime:now-40*15*60000,endTime:now}}) as any[]; return Array.isArray(x)&&x.length>30?x.slice(0,-1).map(v=>Number(v.c)):null;}catch{return null;}}));
+  batch.forEach((m:any,j:number)=>{if(vals[j]?.length)closes.set(m.symbol,vals[j]!);});
+ }
+ let processed=0;
+ for(const u of users.results as any[]) {
+  const fee=Number(u.fee_rate)||FEE;
+  for(const strategy of STRATEGIES) {
+   await DB.prepare("INSERT OR IGNORE INTO bot_comp_accounts(email,strategy,balance) VALUES(?,?,?)").bind(u.email,strategy,START).run();
+   const acct=await DB.prepare("SELECT balance FROM bot_comp_accounts WHERE email=? AND strategy=?").bind(u.email,strategy).first() as any;
+   const openRows=await DB.prepare("SELECT * FROM bot_comp_positions WHERE email=? AND strategy=? AND status='OPEN'").bind(u.email,strategy).all();
+   const opened=new Map((openRows.results||[]).map((p:any)=>[p.symbol,p]));
+   for(const m of markets) {
+    const c=closes.get(m.symbol); if(!c) continue;
+    const sig=signalFor(strategy,c), p=opened.get(m.symbol) as any;
+    if(p) {
+      const crossed=sig && sig!==p.side;
+      const stopMove=p.side==="LONG"?(m.price-p.entry)/p.entry:(p.entry-m.price)/p.entry;
+      if(crossed||stopMove<=-0.015) {
+       const gross=p.side==="LONG"?(m.price-p.entry)*p.qty:(p.entry-m.price)*p.qty;
+       const exitFee=m.price*p.qty*fee, net=gross-exitFee;
+       await DB.batch([
+        DB.prepare("UPDATE bot_comp_positions SET status='CLOSED',exit=?,exit_fee=?,gross=?,net=?,closed_at=? WHERE id=? AND status='OPEN'").bind(m.price,exitFee,gross,net,now,p.id),
+        DB.prepare("UPDATE bot_comp_accounts SET balance=balance+?,gross_pnl=gross_pnl+?,fees=fees+?,net_pnl=net_pnl+? WHERE email=? AND strategy=?").bind(gross-exitFee,gross,exitFee,net,u.email,strategy),
+        DB.prepare("INSERT INTO bot_comp_events(email,strategy,event,symbol,detail,ts) VALUES(?,?,?,?,?,?)").bind(u.email,strategy,"CLOSE",m.symbol, "Gross "+gross.toFixed(4)+"; exit fee "+exitFee.toFixed(4)+"; net "+net.toFixed(4),now)
+       ]);
+       opened.delete(m.symbol);
+      }
+      continue;
+    }
+    if(!sig||opened.size>=5) continue;
+    const balance=Number(acct?.balance||START);
+    const margin=Math.min(balance*0.01, balance*0.08);
+    const leverage=3; const notional=margin*leverage, qty=notional/m.price, entryFee=notional*fee;
+    if(balance<=entryFee||qty<=0) continue;
+    const id=crypto.randomUUID();
+    await DB.batch([
+      DB.prepare("INSERT INTO bot_comp_positions(id,email,strategy,symbol,side,qty,entry,margin,leverage,entry_fee,opened_at,status) VALUES(?,?,?,?,?,?,?,?,?,?,?,'OPEN')").bind(id,u.email,strategy,m.symbol,sig,qty,m.price,margin,leverage,entryFee,now),
+      DB.prepare("UPDATE bot_comp_accounts SET balance=balance-?,fees=fees+?,net_pnl=net_pnl-? WHERE email=? AND strategy=?").bind(entryFee,entryFee,entryFee,u.email,strategy),
+      DB.prepare("INSERT INTO bot_comp_events(email,strategy,event,symbol,detail,ts) VALUES(?,?,?,?,?,?)").bind(u.email,strategy,"OPEN",m.symbol,sig+"; 3x; margin $"+margin.toFixed(2)+"; entry fee $"+entryFee.toFixed(4),now)
+    ]);
+    opened.set(m.symbol,{id}); processed++;
+   }
+  }
+ }
+ await DB.prepare("UPDATE bot_comp_settings SET enabled=0 WHERE enabled=1 AND ends_at<=?").bind(now).run();
+ return {users:users.results.length,processed,markets:markets.length,feeRate:FEE};
+}
