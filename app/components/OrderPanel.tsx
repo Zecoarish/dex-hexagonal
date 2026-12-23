@@ -27,7 +27,8 @@ export default function OrderPanel({ pair, mark, balance, existing, onOpen }: Pr
   const [side, setSide] = useState<Side>("LONG");
   const [orderType, setOrderType] = useState<"MARKET" | "LIMIT">("MARKET");
   const [limitPrice, setLimitPrice] = useState("");
-  const [lev, setLev] = useState(10);\n  const [levEditing, setLevEditing] = useState(false);
+  const [lev, setLev] = useState(10);
+  const [levEditing, setLevEditing] = useState(false);
   const [margin, setMargin] = useState("100");
   const [marginMode, setMarginMode] = useState<MarginMode>("ISOLATED");
   const [tp, setTp] = useState("");
