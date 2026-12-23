@@ -93,12 +93,12 @@ export default function BotDashboard() {
         <div>
           <p className="text-xs uppercase tracking-[0.2em] text-zinc-500">Hexagonal / Automation</p>
           <h1 className="mt-1 text-2xl font-bold">Bot Trading</h1>
-          <p className="mt-1 text-sm text-zinc-400">Binance Demo · Separate from your Hexagonal DEX balance</p>
+          <p className="mt-1 text-sm text-zinc-400">Hyperliquid market data · Separate from your Hexagonal DEX balance</p>
         </div>
         <State ok={true}>DEMO ONLY</State>
       </div>
 
-      {loading && <div className="rounded-xl border border-white/10 bg-[#121820] p-5 text-sm text-zinc-400">Checking secure configuration and Binance Demo market…</div>}
+      {loading && <div className="rounded-xl border border-white/10 bg-[#121820] p-5 text-sm text-zinc-400">Checking secure configuration and Hyperliquid market…</div>}
       {error && <div className="rounded-xl border border-red-500/20 bg-red-500/5 p-4 text-sm text-red-300">{error}</div>}
 
       {status && (
@@ -136,7 +136,7 @@ export default function BotDashboard() {
       )}
 
       {paper && <section className="mt-3 rounded-xl border border-white/10 bg-[#121820] p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="font-semibold">Paper trading · $10,000</h2><p className="mt-1 text-xs text-zinc-500">Virtual balance only — no Binance orders.</p></div><State ok={paper.settings.enabled===1}>{paper.settings.enabled===1?"Running":"Stopped"}</State></div>
+        <div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="font-semibold">Paper trading · $10,000</h2><p className="mt-1 text-xs text-zinc-500">Virtual balance only — no live orders.</p></div><State ok={paper.settings.enabled===1}>{paper.settings.enabled===1?"Running":"Stopped"}</State></div>
         <div className="mt-3 grid grid-cols-2 gap-3"><div className="rounded-lg bg-black/20 p-3"><p className="text-xs text-zinc-500">Cash balance</p><p className="font-mono text-xl">${(paper.account?.balance??10000).toFixed(2)}</p></div><div className="rounded-lg bg-black/20 p-3"><p className="text-xs text-zinc-500">Realized PnL</p><p className="font-mono text-xl">${(paper.account?.realized_pnl??0).toFixed(2)}</p></div></div>
         <div className="mt-3 flex flex-wrap gap-2"><button disabled={paperBusy||paper.settings.enabled===1} onClick={()=>paperAction("start")} className="rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-black disabled:opacity-40">Start paper bot</button><button disabled={paperBusy||paper.settings.enabled!==1} onClick={()=>paperAction("stop")} className="rounded-lg border border-white/15 px-4 py-2 text-sm disabled:opacity-40">Stop bot</button><button disabled={paperBusy} onClick={()=>paperAction("reset")} className="rounded-lg border border-red-400/30 px-4 py-2 text-sm text-red-300 disabled:opacity-40">Reset $10k</button></div>
         {paperError&&<p className="mt-2 text-sm text-red-300">{paperError}</p>}
@@ -147,8 +147,8 @@ export default function BotDashboard() {
       <section className="mt-3 rounded-xl border border-white/10 bg-[#121820] p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="font-semibold">Futures Demo market scanner</h2>
-            <p className="mt-1 text-xs text-zinc-500">USDT perpetual pairs · Binance Demo market data</p>
+            <h2 className="font-semibold">Hyperliquid perpetual market scanner</h2>
+            <p className="mt-1 text-xs text-zinc-500">Perpetual markets · Hyperliquid live market data</p>
           </div>
           <button onClick={loadMarket} disabled={refreshing} className="rounded-lg border border-white/10 px-3 py-2 text-xs hover:bg-white/5 disabled:opacity-50">{refreshing ? "Refreshing…" : "Refresh"}</button>
         </div>
@@ -156,14 +156,14 @@ export default function BotDashboard() {
         {market && (
           <>
             <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-xs text-zinc-400">
-              <span><b className="text-white">{market.eligibleUsdtPerpetualCount}</b> eligible USDT pairs</span>
+              <span><b className="text-white">{market.eligibleUsdtPerpetualCount}</b> perpetual markets</span>
               <span>Updated {new Date(market.scannedAt).toLocaleTimeString()}</span>
               <State ok={true}>Connected</State>
             </div>
             <div className="mt-4 overflow-x-auto">
               <table className="w-full min-w-[440px] text-sm">
                 <thead className="text-[11px] uppercase text-zinc-500">
-                  <tr className="border-b border-white/10"><th className="py-2 text-left font-medium">Pair</th><th className="py-2 text-right font-medium">Last price</th><th className="py-2 text-right font-medium">24h</th><th className="py-2 text-right font-medium">Volume (USDT)</th></tr>
+                  <tr className="border-b border-white/10"><th className="py-2 text-left font-medium">Pair</th><th className="py-2 text-right font-medium">Last price</th><th className="py-2 text-right font-medium">24h</th><th className="py-2 text-right font-medium">24h volume (USDC)</th></tr>
                 </thead>
                 <tbody>
                   {market.markets.map((m) => (
