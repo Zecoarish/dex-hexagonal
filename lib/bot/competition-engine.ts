@@ -76,6 +76,7 @@ export async function runCompetitionCycle(env:Env) {
    const acct=await DB.prepare("SELECT balance FROM bot_comp_accounts WHERE email=? AND strategy=?").bind(u.email,strategy).first() as any;
    const openRows=await DB.prepare("SELECT * FROM bot_comp_positions WHERE email=? AND strategy=? AND status='OPEN'").bind(u.email,strategy).all();
    const opened=new Map((openRows.results||[]).map((p:any)=>[p.symbol,p]));
+   let reservedMargin=(openRows.results||[]).reduce((sum:any,p:any)=>sum+Number(p.margin||0),0);
    for(const p of (openRows.results||[]) as any[]) {
     for(const ev of fundingBySymbol.get(p.symbol)||[]) {
      const ft=Number(ev.fundingTime), rate=Number(ev.fundingRate), mark=Number(ev.markPrice);
@@ -112,10 +113,24 @@ export async function runCompetitionCycle(env:Env) {
       }
       continue;
     }
-    if(!sig||opened.size>=5) continue;
+    if(!sig) continue;
     const balance=Number(acct?.balance||START);
-    const margin=Math.min(balance*0.01, balance*0.08);
-    const leverage=3; const notional=margin*leverage, qty=notional/m.price, entryFee=notional*fee;
+    const freeCapital=Math.max(0,balance-reservedMargin);
+    if(freeCapital<25) continue;
+
+    // Each strategy controls its own sizing instead of sharing a fixed 3x / 1% rule.
+    // Volatility is measured from recent 15m closes; higher volatility reduces leverage.
+    const returns=c.slice(-25).slice(1).map((v:number,i:number)=>Math.abs(v/c.slice(-25)[i]-1)).filter(Number.isFinite);
+    const volatility=returns.length?returns.reduce((a:number,b:number)=>a+b,0)/returns.length:0.002;
+    const prior=c.slice(-21,-1);
+    const range=Math.max(...prior)-Math.min(...prior);
+    const breakoutStrength=range>0?Math.min(Math.abs(c[c.length-1]-c[c.length-2])/range,1):0.25;
+    const strategyFactor=strategy==="BREAKOUT"?1.0:strategy==="TREND_PULLBACK"?0.8:0.65;
+    const conviction=Math.max(0.25,Math.min(1,0.45+breakoutStrength*0.55));
+    const marginPct=Math.min(0.15,Math.max(0.02,0.02+0.13*conviction*strategyFactor));
+    const margin=Math.min(freeCapital,Math.max(10,balance*marginPct));
+    const leverage=Math.max(1,Math.min(20,Math.floor(0.08/Math.max(volatility,0.004))));
+    const notional=margin*leverage, qty=notional/m.price, entryFee=notional*fee;
     if(balance<=entryFee||qty<=0) continue;
     const id=crypto.randomUUID();
     await DB.batch([
@@ -123,7 +138,7 @@ export async function runCompetitionCycle(env:Env) {
       DB.prepare("UPDATE bot_comp_accounts SET balance=balance-?,fees=fees+?,net_pnl=net_pnl-? WHERE email=? AND strategy=?").bind(entryFee,entryFee,entryFee,u.email,strategy),
       DB.prepare("INSERT INTO bot_comp_events(email,strategy,event,symbol,detail,ts) VALUES(?,?,?,?,?,?)").bind(u.email,strategy,"OPEN",m.symbol,sig+"; 3x; margin $"+margin.toFixed(2)+"; entry fee $"+entryFee.toFixed(4),now)
     ]);
-    opened.set(m.symbol,{id}); processed++;
+    opened.set(m.symbol,{id}); reservedMargin+=margin; processed++;
    }
   }
  }
