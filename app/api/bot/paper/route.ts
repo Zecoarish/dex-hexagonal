@@ -52,7 +52,7 @@ async function schema(DB: any) {
   for (const column of ['leverage REAL NOT NULL DEFAULT 50', 'margin REAL NOT NULL DEFAULT 0']) {
     try { await DB.prepare('ALTER TABLE bot_paper_positions ADD COLUMN ' + column).run(); } catch { /* already exists */ }
   }
-  await DB.prepare("UPDATE bot_paper_positions SET margin = (qty * entry_price) / CASE WHEN leverage > 0 THEN leverage ELSE 50 END WHERE margin = 0 AND status = 'OPEN'").run();
+  await DB.prepare("UPDATE bot_paper_positions SET margin = (qty * entry_price) / CASE WHEN leverage > 0 THEN leverage ELSE 50 END WHERE margin = 0").run();
 }
 export async function GET(req: NextRequest) {
   try {
@@ -65,14 +65,16 @@ export async function GET(req: NextRequest) {
     const range = req.nextUrl.searchParams.get("range") || "7d";
     const rangeMs: Record<string, number> = { "15m": 15*60*1000, "1h": 60*60*1000, "4h": 4*60*60*1000, "24h": 24*60*60*1000, "3d": 3*24*60*60*1000, "7d": 7*24*60*60*1000 };
     const since = Date.now() - (rangeMs[range] || rangeMs["7d"]);
-    const [settings, accountRow, positions, events, equityHistory] = await Promise.all([
+    const [settings, accountRow, positions, history, events, equityHistory, historyStats] = await Promise.all([
       DB.prepare("SELECT enabled, mode, updated_at FROM bot_settings WHERE email = ?").bind(email).first(),
       DB.prepare("SELECT balance, realized_pnl, updated_at FROM bot_paper_accounts WHERE email = ?").bind(email).first(),
       DB.prepare("SELECT id, symbol, side, qty, entry_price, stop_price, take_price, leverage, margin, opened_at FROM bot_paper_positions WHERE email = ? AND status = 'OPEN' ORDER BY opened_at DESC").bind(email).all(),
+      DB.prepare("SELECT id, symbol, side, qty, entry_price, exit_price, leverage, margin, realized_pnl, opened_at, closed_at FROM bot_paper_positions WHERE email = ? AND status = 'CLOSED' ORDER BY opened_at DESC LIMIT 200").bind(email).all(),
       DB.prepare("SELECT event, symbol, detail, created_at FROM bot_paper_events WHERE email = ? ORDER BY id DESC LIMIT 20").bind(email).all(),
-      DB.prepare("SELECT ts, balance, equity, realized_pnl FROM bot_paper_equity WHERE email = ? AND ts >= ? ORDER BY ts ASC LIMIT 1200").bind(email, since).all()
+      DB.prepare("SELECT ts, balance, equity, realized_pnl FROM bot_paper_equity WHERE email = ? AND ts >= ? ORDER BY ts ASC LIMIT 1200").bind(email, since).all(),
+      DB.prepare("SELECT COUNT(*) AS trades, SUM(CASE WHEN realized_pnl > 0 THEN 1 ELSE 0 END) AS wins, SUM(CASE WHEN realized_pnl <= 0 THEN 1 ELSE 0 END) AS losses, COALESCE(SUM(realized_pnl),0) AS realized FROM bot_paper_positions WHERE email = ? AND status = 'CLOSED'").bind(email).first()
     ]);
-    return json({ success: true, capital: START_BALANCE, settings, account: accountRow, positions: positions.results || [], events: events.results || [], equityHistory: equityHistory.results || [], range, execution: "PAPER_ONLY" });
+    return json({ success: true, capital: START_BALANCE, settings, account: accountRow, positions: positions.results || [], tradeHistory: history.results || [], historyStats: historyStats || { trades: 0, wins: 0, losses: 0, realized: 0 }, events: events.results || [], equityHistory: equityHistory.results || [], range, execution: "PAPER_ONLY" });
   } catch (e) {
     console.error("PAPER GET", e instanceof Error ? e.message : "unknown");
     return json({ error: "Unable to load paper account" }, 500);
