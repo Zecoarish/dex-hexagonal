@@ -53,6 +53,7 @@ export async function runCompetitionCycle(env:Env) {
  // Pull settled Binance USD-M funding events for symbols with open paper positions.
  // Funding history returns actual settlement timestamps, rates and mark prices.
  const fundingBySymbol=new Map<string,any[]>();
+ const fundingUnavailable=new Set<string>();
  const openAll=await DB.prepare("SELECT DISTINCT symbol,MIN(opened_at) AS since FROM bot_comp_positions WHERE status='OPEN'").all();
  for(const row of (openAll.results||[]) as any[]) {
   try {
@@ -62,6 +63,7 @@ export async function runCompetitionCycle(env:Env) {
    const events=await r.json() as any[];
    fundingBySymbol.set(row.symbol,Array.isArray(events)?events:[]);
   } catch(e) {
+   fundingUnavailable.add(row.symbol);
    console.warn("Funding unavailable for "+row.symbol,e);
   }
  }
@@ -90,6 +92,8 @@ export async function runCompetitionCycle(env:Env) {
    for(const m of markets) {
     const c=closes.get(m.symbol); if(!c) continue;
     const sig=signalFor(strategy,c), p=opened.get(m.symbol) as any;
+    // Never close a position while Binance funding history is unavailable: doing so would silently omit funding paid/received.
+    if(p && fundingUnavailable.has(m.symbol)) continue;
     if(p) {
       const crossed=sig && sig!==p.side;
       const stopMove=p.side==="LONG"?(m.price-p.entry)/p.entry:(p.entry-m.price)/p.entry;
