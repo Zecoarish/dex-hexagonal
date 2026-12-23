@@ -146,6 +146,7 @@ export default function TradeApp() {
           onReverse={reversePosition}
           onEdit={editTpSl}
           onCancelOrder={cancelOrder}
+          onSelectPair={(name) => { setSel(name); window.scrollTo({ top: 0, behavior: "smooth" }); }}
         />
         <button onClick={resetDemo} className="mt-3 text-[11px] text-zinc-600 hover:text-zinc-300">
           Reset demo
@@ -153,8 +154,11 @@ export default function TradeApp() {
       </div>
 
       {toast && (
-        <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[200] bg-violet-400 text-[#100D19] text-[12px] font-medium px-4 py-2.5 rounded-lg shadow-lg">
-          {toast}
+        <div role="status" className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[200] w-[min(92vw,420px)] rounded-xl border border-violet-300/30 bg-[#171321] p-4 text-zinc-100 shadow-2xl shadow-black/50">
+          <div className="flex items-start gap-3">
+            <div className="mt-0.5 h-8 w-8 shrink-0 rounded-full bg-violet-400/15 text-violet-200 grid place-items-center">✓</div>
+            <div className="min-w-0"><p className="text-[10px] uppercase tracking-wider font-semibold text-violet-300">Trading update</p><p className="mt-1 text-[12px] leading-relaxed font-medium">{toast}</p></div>
+          </div>
         </div>
       )}
     </main>
