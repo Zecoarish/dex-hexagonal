@@ -22,20 +22,22 @@ async function schema(DB:any){
   DB.prepare("CREATE TABLE IF NOT EXISTS bot_comp_settings(email TEXT PRIMARY KEY,enabled INTEGER NOT NULL DEFAULT 0,started_at INTEGER,ends_at INTEGER,fee_rate REAL NOT NULL DEFAULT 0.0005)"),
   DB.prepare("CREATE TABLE IF NOT EXISTS bot_comp_accounts(email TEXT NOT NULL,strategy TEXT NOT NULL,balance REAL NOT NULL DEFAULT 10000,gross_pnl REAL NOT NULL DEFAULT 0,fees REAL NOT NULL DEFAULT 0,net_pnl REAL NOT NULL DEFAULT 0,PRIMARY KEY(email,strategy))"),
   DB.prepare("CREATE TABLE IF NOT EXISTS bot_comp_positions(id TEXT PRIMARY KEY,email TEXT NOT NULL,strategy TEXT NOT NULL,symbol TEXT NOT NULL,side TEXT NOT NULL,qty REAL NOT NULL,entry REAL NOT NULL,margin REAL NOT NULL,leverage REAL NOT NULL,entry_fee REAL NOT NULL,opened_at INTEGER NOT NULL,status TEXT NOT NULL DEFAULT 'OPEN',exit REAL,exit_fee REAL,gross REAL,net REAL,closed_at INTEGER)"),
-  DB.prepare("CREATE TABLE IF NOT EXISTS bot_comp_events(id INTEGER PRIMARY KEY AUTOINCREMENT,email TEXT NOT NULL,strategy TEXT NOT NULL,event TEXT NOT NULL,symbol TEXT,detail TEXT,ts INTEGER NOT NULL)")
+  DB.prepare("CREATE TABLE IF NOT EXISTS bot_comp_events(id INTEGER PRIMARY KEY AUTOINCREMENT,email TEXT NOT NULL,strategy TEXT NOT NULL,event TEXT NOT NULL,symbol TEXT,detail TEXT,ts INTEGER NOT NULL)"),
+  DB.prepare("CREATE TABLE IF NOT EXISTS bot_comp_funding(id INTEGER PRIMARY KEY AUTOINCREMENT,email TEXT NOT NULL,strategy TEXT NOT NULL,position_id TEXT NOT NULL,symbol TEXT NOT NULL,funding_time INTEGER NOT NULL,amount REAL NOT NULL,rate REAL NOT NULL,mark_price REAL NOT NULL,UNIQUE(email,strategy,position_id,funding_time))")
  ]);
 }
 export async function GET(req:NextRequest){
  try{
   const u=await auth(req);if(!u)return json({error:"Unauthorized"},401);const {DB,email}=u;await schema(DB);
   await DB.prepare("INSERT OR IGNORE INTO bot_comp_settings(email,enabled,fee_rate) VALUES(?,0,?)").bind(email,FEE).run();
-  const [settings,accounts,positions,history]=await Promise.all([
+  const [settings,accounts,positions,history,funding]=await Promise.all([
    DB.prepare("SELECT enabled,started_at,ends_at,fee_rate FROM bot_comp_settings WHERE email=?").bind(email).first(),
    DB.prepare("SELECT strategy,balance,gross_pnl,fees,net_pnl FROM bot_comp_accounts WHERE email=?").bind(email).all(),
    DB.prepare("SELECT id,strategy,symbol,side,qty,entry,margin,leverage,entry_fee,opened_at FROM bot_comp_positions WHERE email=? AND status='OPEN' ORDER BY opened_at DESC").bind(email).all(),
-   DB.prepare("SELECT strategy,COUNT(*) AS trades,SUM(CASE WHEN net>0 THEN 1 ELSE 0 END) AS wins,COALESCE(SUM(gross),0) AS gross,COALESCE(SUM(exit_fee),0) AS exit_fees,COALESCE(SUM(net),0) AS closed_net FROM bot_comp_positions WHERE email=? AND status='CLOSED' GROUP BY strategy").bind(email).all()
+   DB.prepare("SELECT strategy,COUNT(*) AS trades,SUM(CASE WHEN net>0 THEN 1 ELSE 0 END) AS wins,COALESCE(SUM(gross),0) AS gross,COALESCE(SUM(exit_fee),0) AS exit_fees,COALESCE(SUM(net),0) AS closed_net FROM bot_comp_positions WHERE email=? AND status='CLOSED' GROUP BY strategy").bind(email).all(),
+   DB.prepare("SELECT strategy,COALESCE(SUM(amount),0) AS funding FROM bot_comp_funding WHERE email=? GROUP BY strategy").bind(email).all()
   ]);
-  return json({success:true,settings,accounts:accounts.results||[],positions:positions.results||[],history:history.results||[],strategies:["EMA_CROSS","BREAKOUT","TREND_PULLBACK"],capital:START,feeModel:{maker:0.0002,taker:FEE,assumption:"taker on entry and exit; no VIP/BNB discount; funding and slippage excluded"}});
+  return json({success:true,settings,accounts:accounts.results||[],positions:positions.results||[],history:history.results||[],funding:funding.results||[],strategies:["EMA_CROSS","BREAKOUT","TREND_PULLBACK"],capital:START,feeModel:{maker:0.0002,taker:FEE,assumption:"taker on entry and exit; no VIP/BNB discount; Binance settled funding events; slippage excluded"}});
  }catch(e){console.error("COMPETITION GET",e);return json({error:"Unable to load strategy competition"},500);}
 }
 export async function POST(req:NextRequest){
