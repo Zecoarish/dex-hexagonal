@@ -64,7 +64,7 @@ export default function OrderPanel({ pair, mark, balance, existing, onOpen }: Pr
   };
 
   return (
-    <div className="bg-[#0c0d0f] border border-white/[0.06] rounded-xl p-4 space-y-4">
+    <div className="bg-[#100D19] border border-white/[0.06] rounded-xl p-4 space-y-4">
       <div className="grid grid-cols-2 gap-1 bg-black/40 rounded-lg p-1">
         {(["LONG", "SHORT"] as Side[]).map((s) => (
           <button
@@ -96,7 +96,7 @@ export default function OrderPanel({ pair, mark, balance, existing, onOpen }: Pr
               key={mode}
               onClick={() => setMarginMode(mode)}
               className={`py-1.5 rounded-md text-[12px] font-medium transition ${
-                marginMode === mode ? "bg-white text-black" : "text-zinc-400 hover:text-white"
+                marginMode === mode ? "bg-violet-400 text-[#100D19]" : "text-zinc-400 hover:text-white"
               }`}
             >
               {mode === "ISOLATED" ? "Isolated" : "Cross"}
@@ -121,7 +121,7 @@ export default function OrderPanel({ pair, mark, balance, existing, onOpen }: Pr
           max={pair.maxLev}
           value={L}
           onChange={(e) => setLev(Number(e.target.value))}
-          className="w-full accent-white h-1 cursor-pointer"
+          className="w-full accent-[#8B5CF6] h-1 cursor-pointer"
         />
         <div className="flex gap-1.5 mt-2">
           {Array.from(new Set([2, 5, 10, pair.maxLev])).map((x) => (
