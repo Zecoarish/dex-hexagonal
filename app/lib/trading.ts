@@ -82,7 +82,9 @@ export type Trade = {
   closedAt?: number;
 };
 
-export type Acct = { balance: number; positions: Position[]; history: Trade[] };
+export type PendingOrder = { id: number; pair: string; side: Side; type: "LIMIT"; limitPrice: number; margin: number; lev: number; tp: number | null; sl: number | null; marginMode: MarginMode; createdAt: number };
+
+export type Acct = { balance: number; positions: Position[]; history: Trade[]; orders: PendingOrder[] };
 
 export type OpenOrder = {
   side: Side;
