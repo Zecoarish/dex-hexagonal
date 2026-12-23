@@ -40,7 +40,7 @@ function AppHeader({
         setMenuOpen(false);
       }}
       className={`w-full flex items-center gap-2.5 px-4 py-3 text-sm rounded-lg transition ${
-        view === key ? "bg-white text-black font-semibold" : "text-zinc-300 hover:bg-white/[0.06]"
+        view === key ? "bg-violet-400 text-[#100D19] font-semibold" : "text-zinc-300 hover:bg-white/[0.06]"
       }`}
     >
       <Icon size={16} />
@@ -120,7 +120,7 @@ function AppHeader({
       </div>
 
       {menuOpen && (
-        <div className="absolute left-0 top-full mt-1 ml-2 z-50 w-56 bg-[#121820] border border-white/10 rounded-xl p-2 shadow-2xl">
+        <div className="absolute left-0 top-full mt-1 ml-2 z-50 w-56 bg-[#171321] border border-white/10 rounded-xl p-2 shadow-2xl">
           {navItem("trade", "Trade", ArrowLeftRight)}
           {navItem("portfolio", "Portfolio", LineChartIcon)}
           {navItem("bot", "Bot Trading", BotIcon)}
@@ -137,13 +137,13 @@ function AppHeader({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="bg-[#121820] border border-white/10 rounded-2xl p-6 max-w-xs w-full text-center shadow-2xl"
+            className="bg-[#171321] border border-white/10 rounded-2xl p-6 max-w-xs w-full text-center shadow-2xl"
           >
             <p className="text-sm font-semibold mb-1">{comingSoon}</p>
             <p className="text-sm text-zinc-400 mb-5">Coming soon on mainnet.</p>
             <button
               onClick={() => setComingSoon(null)}
-              className="w-full py-2.5 rounded-lg bg-white text-black text-sm font-semibold"
+              className="w-full py-2.5 rounded-lg bg-violet-400 text-[#100D19] text-sm font-semibold"
             >
               Got it
             </button>
@@ -175,13 +175,13 @@ export default function TradePage() {
   const emailKnown = !!session.email && session.email.includes("@");
 
   if (session.isLoggedIn && !emailKnown) {
-    return <main className="min-h-screen bg-[#0B0F14]" />;
+    return <main className="min-h-screen bg-[#09080F]" />;
   }
 
   if (session.isLoggedIn) {
     return (
       <TradingProvider key={session.email} userKey={session.email!}>
-        <div className="min-h-screen bg-[#0B0F14] text-white">
+        <div className="min-h-screen bg-[#09080F] text-white">
           <AppHeader view={view} setView={setView} logout={logout} />
           {view === "trade" ? <TradeApp /> : view === "portfolio" ? <PortfolioView /> : <BotDashboard />}
         </div>
@@ -190,7 +190,7 @@ export default function TradePage() {
   }
 
   const inputCls =
-    "w-full bg-[#0B0F14] border border-white/10 rounded-xl px-4 py-3 text-sm outline-none focus:border-[#3B82F6]";
+    "w-full bg-[#09080F] border border-white/10 rounded-xl px-4 py-3 text-sm outline-none focus:border-[#8B5CF6]";
 
   const switchMode = (m: "login" | "register" | "waitlist") => {
     setMode(m);
@@ -241,13 +241,13 @@ export default function TradePage() {
   };
 
   return (
-    <main className="min-h-screen bg-[#0B0F14] text-white flex items-center justify-center p-4">
+    <main className="min-h-screen bg-[#09080F] text-white flex items-center justify-center p-4">
       <div className="w-full max-w-md">
         <div className="flex justify-center mb-8">
           <HexagonalLogo className="w-16 h-16" showText />
         </div>
 
-        <div className="bg-[#121820] border border-white/[0.08] rounded-2xl p-6 sm:p-8 shadow-2xl">
+        <div className="bg-[#171321] border border-white/[0.08] rounded-2xl p-6 sm:p-8 shadow-2xl">
           <div className="flex gap-1 p-1 bg-black/30 rounded-xl mb-6">
             {(
               [
@@ -261,7 +261,7 @@ export default function TradePage() {
                 type="button"
                 onClick={() => switchMode(key)}
                 className={`flex-1 py-2 rounded-lg text-sm ${
-                  mode === key ? "bg-white text-black font-semibold" : "text-zinc-400"
+                  mode === key ? "bg-violet-400 text-[#100D19] font-semibold" : "text-zinc-400"
                 }`}
               >
                 {label}
@@ -335,7 +335,7 @@ export default function TradePage() {
 
             <button
               disabled={busy}
-              className="w-full py-3 rounded-xl bg-gradient-to-r from-[#3B82F6] to-[#8B5CF6] font-bold disabled:opacity-50"
+              className="w-full py-3 rounded-xl bg-gradient-to-r from-[#8B5CF6] to-[#8B5CF6] font-bold disabled:opacity-50"
             >
               {busy
                 ? "Processing..."
