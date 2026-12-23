@@ -129,7 +129,7 @@ export async function runCompetitionCycle(env:Env) {
     const conviction=Math.max(0.25,Math.min(1,0.45+breakoutStrength*0.55));
     const marginPct=Math.min(0.15,Math.max(0.02,0.02+0.13*conviction*strategyFactor));
     const margin=Math.min(freeCapital,Math.max(10,balance*marginPct));
-    const leverage=Math.max(1,Math.min(20,Math.floor(0.08/Math.max(volatility,0.004))));
+    const leverage=Math.max(1,Math.min(50,Math.floor(0.08/Math.max(volatility,0.004))));
     const notional=margin*leverage, qty=notional/m.price, entryFee=notional*fee;
     if(balance<=entryFee||qty<=0) continue;
     const id=crypto.randomUUID();
