@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
-body {
-  background-color: #020617;
-  color: #f8fafc;
-  min-height: 100vh;
-}
+:root { color-scheme: dark; }
+html { background: #09080F; }
+body { background: #09080F; color: #F4F1FA; min-height: 100vh; }
+::selection { background: rgba(139,92,246,.28); color: #fff; }
+input, button, select, textarea { accent-color: #8B5CF6; }
