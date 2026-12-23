@@ -17,7 +17,8 @@ type Market = {
   change24h: number;
   quoteVolume24h: number;
 };
-type PaperData = { capital:number; settings:{enabled:number;mode:string}; account:{balance:number;realized_pnl:number}|null; positions:Array<{id:string;symbol:string;side:string;qty:number;entry_price:number;stop_price:number;take_price:number;opened_at:string}>; events:Array<{event:string;symbol:string|null;detail:string|null;created_at:string}>; };
+type EquityPoint = { ts:number; balance:number; equity:number; realized_pnl:number };
+type PaperData = { capital:number; settings:{enabled:number;mode:string}; account:{balance:number;realized_pnl:number}|null; positions:Array<{id:string;symbol:string;side:string;qty:number;entry_price:number;stop_price:number;take_price:number;opened_at:string}>; events:Array<{event:string;symbol:string|null;detail:string|null;created_at:string}>; equityHistory:EquityPoint[]; range:string; };
 type MarketData = {
   source: string;
   eligibleUsdtPerpetualCount: number;
@@ -37,13 +38,14 @@ export default function BotDashboard() {
   const [market, setMarket] = useState<MarketData | null>(null);
   const [paper, setPaper] = useState<PaperData | null>(null);
   const [paperBusy, setPaperBusy] = useState(false);
+  const [equityRange, setEquityRange] = useState("7d");
   const [paperError, setPaperError] = useState("");
   const [error, setError] = useState("");
   const [marketError, setMarketError] = useState("");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
-  async function loadPaper() { const r=await fetch("/api/bot/paper",{cache:"no-store"}); const d=await r.json(); if(!r.ok) throw new Error(d.error||"Paper account unavailable"); setPaper(d as PaperData); }
+  async function loadPaper(range = equityRange) { const r=await fetch("/api/bot/paper?range="+encodeURIComponent(range),{cache:"no-store"}); const d=await r.json(); if(!r.ok) throw new Error(d.error||"Paper account unavailable"); setPaper(d as PaperData); }
   async function paperAction(action:"start"|"stop"|"reset") { if(action==="reset"&&!window.confirm("Reset paper account to $10,000 and erase history?")) return; setPaperBusy(true); setPaperError(""); try { const r=await fetch("/api/bot/paper",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action})}); const d=await r.json(); if(!r.ok) throw new Error(d.error||"Action failed"); await loadPaper(); } catch(e){setPaperError(e instanceof Error?e.message:"Action failed");} finally{setPaperBusy(false);} }
 
   async function loadMarket() {
@@ -74,7 +76,7 @@ export default function BotDashboard() {
         if (!res.ok) throw new Error(data.error || "Market data unavailable");
         return data as MarketData;
       }),
-      fetch("/api/bot/paper", { cache: "no-store" }).then(async (res) => {
+      fetch("/api/bot/paper?range=7d", { cache: "no-store" }).then(async (res) => {
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || "Paper account unavailable");
         return data as PaperData;
@@ -119,6 +121,26 @@ export default function BotDashboard() {
       {paper && <section className="mt-3 rounded-xl border border-white/10 bg-[#121820] p-4">
         <div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="font-semibold">Paper trading · $10,000</h2><p className="mt-1 text-xs text-zinc-500">Virtual balance only — no live orders.</p></div><State ok={paper.settings.enabled===1}>{paper.settings.enabled===1?"Running":"Stopped"}</State></div>
         <div className="mt-3 grid grid-cols-2 gap-3"><div className="rounded-lg bg-black/20 p-3"><p className="text-xs text-zinc-500">Cash balance</p><p className="font-mono text-xl">${(paper.account?.balance??10000).toFixed(2)}</p></div><div className="rounded-lg bg-black/20 p-3"><p className="text-xs text-zinc-500">Realized PnL</p><p className="font-mono text-xl">${(paper.account?.realized_pnl??0).toFixed(2)}</p></div></div>
+        <div className="mt-4 rounded-xl border border-white/10 bg-black/20 p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div><h3 className="text-sm font-semibold">Profit &amp; equity curve</h3><p className="mt-1 text-[11px] text-zinc-500">Account equity includes unrealized PnL · paper trading only</p></div>
+            <div className="flex flex-wrap gap-1">{[["15m","15m"],["1h","1H"],["4h","4H"],["24h","24H"],["3d","3D"],["7d","7D"]].map(([value,label])=><button key={value} onClick={()=>{setEquityRange(value);loadPaper(value).catch(e=>setPaperError(e instanceof Error?e.message:"Chart unavailable"));}} className={`rounded-md px-2.5 py-1.5 text-[11px] font-semibold ${equityRange===value?"bg-emerald-400/20 text-emerald-300":"bg-white/5 text-zinc-400"}`}>{label}</button>)}</div>
+          </div>
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            <div className="rounded-lg bg-white/[0.03] p-2"><p className="text-[10px] text-zinc-500">Current equity</p><p className="font-mono text-lg">${(paper.equityHistory?.at(-1)?.equity ?? paper.account?.balance ?? 10000).toFixed(2)}</p></div>
+            <div className="rounded-lg bg-white/[0.03] p-2"><p className="text-[10px] text-zinc-500">Realized PnL</p><p className={`font-mono text-lg ${(paper.account?.realized_pnl??0)>=0?"text-emerald-300":"text-red-300"}`}>${(paper.account?.realized_pnl??0).toFixed(2)}</p></div>
+          </div>
+          {paper.equityHistory?.length>1 ? (() => {
+            const pts=paper.equityHistory;
+            const vals=pts.map(p=>Number(p.equity));
+            const min=Math.min(...vals), max=Math.max(...vals), span=Math.max(max-min,1);
+            const coords=pts.map((p,i)=>`${(i/(pts.length-1))*600},${180-((Number(p.equity)-min)/span)*155}`).join(" ");
+            const last=pts[pts.length-1];
+            const first=pts[0];
+            const delta=Number(last.equity)-Number(first.equity);
+            return <div className="mt-3"><svg viewBox="0 0 600 200" role="img" aria-label="Paper account equity history chart" className="h-48 w-full overflow-visible"><line x1="0" y1="180" x2="600" y2="180" stroke="currentColor" opacity=".15"/><line x1="0" y1="102" x2="600" y2="102" stroke="currentColor" opacity=".1"/><polyline points={coords} fill="none" stroke={delta>=0?"#34d399":"#f87171"} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/><circle cx="600" cy={180-((Number(last.equity)-min)/span)*155} r="4" fill={delta>=0?"#34d399":"#f87171"}/></svg><div className="flex justify-between text-[10px] text-zinc-500"><span>{new Date(first.ts).toLocaleString()}</span><span>{new Date(last.ts).toLocaleString()}</span></div><p className={`mt-2 text-xs font-semibold ${delta>=0?"text-emerald-300":"text-red-300"}`}>{delta>=0?"+":""}${delta.toFixed(2)} equity change in selected period</p></div>;
+          })() : <div className="mt-3 rounded-lg border border-dashed border-white/10 p-5 text-center text-xs text-zinc-500">Collecting equity history. A chart will appear after at least two paper-engine snapshots. History is recorded on each successful 15-minute Cron cycle.</div>}
+        </div>
         <div className="mt-3 flex flex-wrap gap-2"><button disabled={paperBusy||paper.settings.enabled===1} onClick={()=>paperAction("start")} className="rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-black disabled:opacity-40">Start paper bot</button><button disabled={paperBusy||paper.settings.enabled!==1} onClick={()=>paperAction("stop")} className="rounded-lg border border-white/15 px-4 py-2 text-sm disabled:opacity-40">Stop bot</button><button disabled={paperBusy} onClick={()=>paperAction("reset")} className="rounded-lg border border-red-400/30 px-4 py-2 text-sm text-red-300 disabled:opacity-40">Reset $10k</button></div>
         {paperError&&<p className="mt-2 text-sm text-red-300">{paperError}</p>}
         <p className="mt-3 text-[11px] leading-5 text-zinc-500">AGGRESSIVE PAPER MODE: simulated 50x leverage · 15m EMA 9/21 crossover · scan top 100 markets by volume · max 20 open positions · 0.5% equity margin allocation per position at 50x (about 25% equity notional) · initial stop 1.5% (about 0.375% equity loss before fees/slippage). No fixed TP: hold while momentum persists, then exit on confirmed opposite EMA crossover or ATR-based trailing stop. Cron evaluates every 15 minutes once deployed.</p>
