@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import TradingViewWidget from "./TradingViewWidget";
 import OrderPanel from "./OrderPanel";
-import PositionsPanel from "./PositionsPanel";
+import AccountTabs from "./AccountTabs";
 import { useTrading } from "../context/TradingContext";
 import { PAIRS, fmt } from "../lib/trading";
 
@@ -20,6 +20,7 @@ export default function TradeApp() {
     toast,
     openPosition,
     closePosition,
+    cancelOrder,
     reversePosition,
     editTpSl,
     resetDemo,
@@ -127,14 +128,17 @@ export default function TradeApp() {
       />
 
       <div className="lg:col-span-3">
-        <PositionsPanel
+        <AccountTabs
           positions={acct.positions}
           history={acct.history}
+          orders={acct.orders || []}
           prices={prices}
           balance={acct.balance}
+          equity={equity}
           onClose={closePosition}
           onReverse={reversePosition}
           onEdit={editTpSl}
+          onCancelOrder={cancelOrder}
         />
         <button onClick={resetDemo} className="mt-3 text-[11px] text-zinc-600 hover:text-zinc-300">
           Reset demo
