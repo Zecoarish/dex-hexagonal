@@ -23,6 +23,7 @@ function Metric({ label, value, accent = "" }: { label: string; value: string; a
   );
 }
 
+// Order panel leverage controls
 export default function OrderPanel({ pair, mark, balance, existing, onOpen }: Props) {
   const [side, setSide] = useState<Side>("LONG");
   const [orderType, setOrderType] = useState<"MARKET" | "LIMIT">("MARKET");
