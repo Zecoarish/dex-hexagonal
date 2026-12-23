@@ -17,7 +17,8 @@ type Market = {
   change24h: number;
   quoteVolume24h: number;
 };
-type PaperData = { capital:number; settings:{enabled:number;mode:string}; account:{balance:number;realized_pnl:number}|null; positions:Array<{id:string;symbol:string;side:string;qty:number;entry_price:number;stop_price:number;take_price:number;opened_at:string}>; events:Array<{event:string;symbol:string|null;detail:string|null;created_at:string}>; };\ntype MarketData = {
+type PaperData = { capital:number; settings:{enabled:number;mode:string}; account:{balance:number;realized_pnl:number}|null; positions:Array<{id:string;symbol:string;side:string;qty:number;entry_price:number;stop_price:number;take_price:number;opened_at:string}>; events:Array<{event:string;symbol:string|null;detail:string|null;created_at:string}>; };
+type MarketData = {
   source: string;
   eligibleUsdtPerpetualCount: number;
   scannedAt: string;
@@ -33,13 +34,19 @@ const compact = (n: number) => n.toLocaleString("en-US", { notation: "compact", 
 
 export default function BotDashboard() {
   const [status, setStatus] = useState<Status | null>(null);
-  const [market, setMarket] = useState<MarketData | null>(null);\n  const [paper, setPaper] = useState<PaperData | null>(null);\n  const [paperBusy, setPaperBusy] = useState(false);\n  const [paperError, setPaperError] = useState("");
+  const [market, setMarket] = useState<MarketData | null>(null);
+  const [paper, setPaper] = useState<PaperData | null>(null);
+  const [paperBusy, setPaperBusy] = useState(false);
+  const [paperError, setPaperError] = useState("");
   const [error, setError] = useState("");
   const [marketError, setMarketError] = useState("");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
-  async function loadPaper() { const r=await fetch("/api/bot/paper",{cache:"no-store"}); const d=await r.json(); if(!r.ok) throw new Error(d.error||"Paper account unavailable"); setPaper(d as PaperData); }\n  async function paperAction(action:"start"|"stop"|"reset") { if(action==="reset"&&!window.confirm("Reset paper account to $10,000 and erase history?")) return; setPaperBusy(true); setPaperError(""); try { const r=await fetch("/api/bot/paper",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action})}); const d=await r.json(); if(!r.ok) throw new Error(d.error||"Action failed"); await loadPaper(); } catch(e){setPaperError(e instanceof Error?e.message:"Action failed");} finally{setPaperBusy(false);} }\n\n  async function loadMarket() {
+  async function loadPaper() { const r=await fetch("/api/bot/paper",{cache:"no-store"}); const d=await r.json(); if(!r.ok) throw new Error(d.error||"Paper account unavailable"); setPaper(d as PaperData); }
+  async function paperAction(action:"start"|"stop"|"reset") { if(action==="reset"&&!window.confirm("Reset paper account to $10,000 and erase history?")) return; setPaperBusy(true); setPaperError(""); try { const r=await fetch("/api/bot/paper",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action})}); const d=await r.json(); if(!r.ok) throw new Error(d.error||"Action failed"); await loadPaper(); } catch(e){setPaperError(e instanceof Error?e.message:"Action failed");} finally{setPaperBusy(false);} }
+
+  async function loadMarket() {
     setRefreshing(true);
     setMarketError("");
     try {
