@@ -63,13 +63,13 @@ export async function GET(req: NextRequest) {
       success: true,
       environment: "HYPERLIQUID_PAPER",
       executionEnabled: false,
-      automationDeployed: true,
+      automationConfigured: true,
       settings: settings ?? { enabled: 0, mode: "demo", updated_at: null },
       credentials: {
         futuresConfigured: secrets.futuresApiKey && secrets.futuresApiSecret,
         spotConfigured: secrets.spotApiKey && secrets.spotApiSecret,
       },
-      notice: "Hyperliquid paper-trading scheduler is configured via the 15-minute Cloudflare Cron Trigger. No live orders can be placed or sent.",
+      notice: "Paper-only Hyperliquid engine. A 15-minute Cron Trigger is configured in the repository; confirm the latest Worker deployment and Cron Trigger in Cloudflare. No live orders can be placed or sent.",
     });
   } catch (error) {
     console.error("BOT STATUS ERROR", error instanceof Error ? error.message : "unknown");
