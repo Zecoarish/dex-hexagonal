@@ -99,7 +99,7 @@ export default function OrderPanel({ pair, mark, balance, existing, onOpen }: Pr
         <div>
           <div className="flex items-center justify-between mb-2">
             <span className="text-[11px] text-zinc-400 font-medium">Order type</span>
-            <span className="text-[11px] text-zinc-300 bg-white/[0.05] border border-white/[0.08] rounded px-2 py-1">Market <span className="text-zinc-500">▾</span></span>
+            <span className="text-[11px] text-zinc-300 bg-white/[0.05] border border-white/[0.08] rounded px-2 py-1">Market</span>
           </div>
           <div className="grid grid-cols-2 gap-1 rounded-md bg-[#0B0911] p-1 border border-white/[0.06]">
             <button type="button" onClick={() => { setSide("LONG"); setErr(""); }} className={`py-2.5 rounded text-[12px] font-semibold transition ${isLong ? "bg-[#123A2C] text-[#55D6A0] border border-[#23664B]" : "text-zinc-500 hover:text-zinc-200"}`}>
