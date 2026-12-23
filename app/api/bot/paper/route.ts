@@ -52,6 +52,7 @@ async function schema(DB: any) {
   for (const column of ['leverage REAL NOT NULL DEFAULT 50', 'margin REAL NOT NULL DEFAULT 0']) {
     try { await DB.prepare('ALTER TABLE bot_paper_positions ADD COLUMN ' + column).run(); } catch { /* already exists */ }
   }
+  await DB.prepare("UPDATE bot_paper_positions SET margin = (qty * entry_price) / CASE WHEN leverage > 0 THEN leverage ELSE 50 END WHERE margin = 0 AND status = 'OPEN'").run();
 }
 export async function GET(req: NextRequest) {
   try {
