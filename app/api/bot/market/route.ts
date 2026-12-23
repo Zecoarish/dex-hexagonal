@@ -4,11 +4,7 @@ import { getCloudflareContext } from "@opennextjs/cloudflare";
 export const dynamic = "force-dynamic";
 
 const COOKIE = "hexagonal_session";
-const MARKET_HOSTS = [
-  { url: "https://demo-fapi.binance.com", source: "BINANCE_FUTURES_DEMO" },
-  { url: "https://testnet.binancefuture.com", source: "BINANCE_FUTURES_DEMO_LEGACY_HOST" },
-  { url: "https://fapi.binance.com", source: "BINANCE_FUTURES_PUBLIC_LIVE_READ_ONLY" },
-] as const;
+const HL_INFO = "https://api.hyperliquid.xyz/info";
 
 async function sha256Hex(value: string) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
@@ -21,19 +17,6 @@ function reply(data: unknown, status = 200) {
     headers: { "Cache-Control": "no-store, max-age=0" },
   });
 }
-
-type ExchangeSymbol = {
-  symbol: string;
-  status: string;
-  quoteAsset: string;
-  contractType: string;
-};
-type Ticker = {
-  symbol: string;
-  lastPrice: string;
-  priceChangePercent: string;
-  quoteVolume: string;
-};
 
 export async function GET(req: NextRequest) {
   try {
@@ -51,64 +34,55 @@ export async function GET(req: NextRequest) {
     ).bind(tokenHash, now).first();
     if (!session) return reply({ error: "Unauthorized" }, 401);
 
-    let lastFailure = "No Binance market endpoint responded.";
-    for (const host of MARKET_HOSTS) {
-      try {
-        const options = { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(10000) };
-        const [infoRes, tickerRes] = await Promise.all([
-          fetch(`${host.url}/fapi/v1/exchangeInfo`, options),
-          fetch(`${host.url}/fapi/v1/ticker/24hr`, options),
-        ]);
-        if (!infoRes.ok || !tickerRes.ok) {
-          lastFailure = `${host.source}: exchangeInfo HTTP ${infoRes.status}, ticker HTTP ${tickerRes.status}`;
-          continue;
-        }
-
-        const [info, tickers] = await Promise.all([
-          infoRes.json() as Promise<{ symbols: ExchangeSymbol[] }>,
-          tickerRes.json() as Promise<Ticker[]>,
-        ]);
-        const eligible = new Set(
-          (info.symbols || [])
-            .filter((s) => s.status === "TRADING" && s.quoteAsset === "USDT" && s.contractType === "PERPETUAL")
-            .map((s) => s.symbol)
-        );
-        const markets = (tickers || [])
-          .filter((t) => eligible.has(t.symbol))
-          .map((t) => ({
-            symbol: t.symbol,
-            price: Number(t.lastPrice),
-            change24h: Number(t.priceChangePercent),
-            quoteVolume24h: Number(t.quoteVolume),
-          }))
-          .filter((t) => Number.isFinite(t.price) && t.price > 0)
-          .sort((a, b) => b.quoteVolume24h - a.quoteVolume24h);
-
-        if (markets.length === 0) {
-          lastFailure = `${host.source}: no eligible USDT perpetual markets returned`;
-          continue;
-        }
-
-        return reply({
-          success: true,
-          source: host.source,
-          baseUrl: host.url,
-          eligibleUsdtPerpetualCount: markets.length,
-          scannedAt: new Date().toISOString(),
-          markets: markets.slice(0, 40),
-          notice: host.source === "BINANCE_FUTURES_PUBLIC_LIVE_READ_ONLY"
-            ? "Fallback market prices are LIVE public data for display only. Paper trading only; no Binance orders are sent."
-            : "Demo market data only. This endpoint cannot place orders.",
-        });
-      } catch (error) {
-        lastFailure = `${host.source}: ${error instanceof Error ? error.message : "request failed"}`;
-      }
+    const response = await fetch(HL_INFO, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify({ type: "metaAndAssetCtxs" }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!response.ok) {
+      const detail = `Hyperliquid info API HTTP ${response.status}`;
+      console.error("BOT MARKET ERROR", detail);
+      return reply({ error: `Hyperliquid market data unavailable. Diagnostic: ${detail}`, detail }, 502);
     }
 
-    console.error("BOT MARKET ERROR", lastFailure);
-    return reply({ error: `Binance market data unavailable. Diagnostic: ${lastFailure}`, detail: lastFailure }, 502);
+    const payload = await response.json() as [any, any[]];
+    const universe = payload?.[0]?.universe;
+    const contexts = payload?.[1];
+    if (!Array.isArray(universe) || !Array.isArray(contexts) || universe.length !== contexts.length) {
+      return reply({ error: "Hyperliquid returned an unexpected market-data format." }, 502);
+    }
+
+    const markets = universe
+      .map((asset: any, index: number) => {
+        const ctx = contexts[index] || {};
+        const price = Number(ctx.markPx || ctx.midPx || ctx.oraclePx);
+        const previous = Number(ctx.prevDayPx);
+        const volume = Number(ctx.dayNtlVlm);
+        return {
+          symbol: String(asset.name || ""),
+          price,
+          change24h: previous > 0 ? ((price - previous) / previous) * 100 : 0,
+          quoteVolume24h: Number.isFinite(volume) ? volume : 0,
+        };
+      })
+      .filter((item: any) => item.symbol && Number.isFinite(item.price) && item.price > 0)
+      .sort((a: any, b: any) => b.quoteVolume24h - a.quoteVolume24h);
+
+    if (!markets.length) return reply({ error: "Hyperliquid returned no eligible perpetual markets." }, 502);
+
+    return reply({
+      success: true,
+      source: "HYPERLIQUID_PERPETUAL",
+      baseUrl: HL_INFO,
+      eligibleUsdtPerpetualCount: markets.length,
+      scannedAt: new Date().toISOString(),
+      markets: markets.slice(0, 40),
+      notice: "Live Hyperliquid perpetual market data (USDC-margined where applicable). Paper trading only; no live orders are sent.",
+    });
   } catch (error) {
-    console.error("BOT MARKET ERROR", error instanceof Error ? error.message : "unknown");
-    return reply({ error: "Unable to load Binance market data." }, 500);
+    const detail = error instanceof Error ? error.message : "request failed";
+    console.error("BOT MARKET ERROR", detail);
+    return reply({ error: `Unable to load Hyperliquid market data: ${detail}`, detail }, 502);
   }
 }
