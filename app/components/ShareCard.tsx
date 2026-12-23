@@ -193,60 +193,93 @@ function drawLossScene(ctx: CanvasRenderingContext2D, x: number, y: number, widt
   ctx.scale(width / 500, height / 560);
 
   const glow = ctx.createRadialGradient(290, 330, 10, 290, 330, 330);
-  glow.addColorStop(0, "rgba(248,65,92,0.16)");
+  glow.addColorStop(0, "rgba(248,65,92,0.14)");
   glow.addColorStop(1, "rgba(248,65,92,0)");
-  ctx.fillStyle = glow; ctx.fillRect(0,0,500,560);
+  ctx.fillStyle = glow; ctx.fillRect(0, 0, 500, 560);
 
-  // Rain and falling candles.
-  ctx.save(); ctx.globalAlpha=0.36; ctx.strokeStyle="#9bb0c8"; ctx.lineWidth=2;
-  for(let i=0;i<34;i++){const rx=(i*47)%500, ry=(i*71)%540;ctx.beginPath();ctx.moveTo(rx,ry);ctx.lineTo(rx-9,ry+28);ctx.stroke();}
+  // Rain and a few falling red candles in the distance.
+  ctx.save(); ctx.globalAlpha = 0.34; ctx.strokeStyle = "#9bb0c8"; ctx.lineWidth = 2;
+  for (let i = 0; i < 30; i++) {
+    const rx = (i * 47) % 500, ry = (i * 71) % 540;
+    ctx.beginPath(); ctx.moveTo(rx, ry); ctx.lineTo(rx - 9, ry + 28); ctx.stroke();
+  }
   ctx.restore();
-  const candles=[[70,78,18,65],[112,115,22,75],[157,158,18,60],[198,205,22,78]];
-  candles.forEach(([cx,cy,cw,ch])=>{ctx.strokeStyle="#ef5366";ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(cx+cw/2,cy-20);ctx.lineTo(cx+cw/2,cy+ch+18);ctx.stroke();ctx.fillStyle="#dc394f";ctx.fillRect(cx,cy,cw,ch);});
+  [[65,82,18,62],[112,122,20,68],[160,164,18,55]].forEach(([cx,cy,cw,ch]) => {
+    ctx.strokeStyle = "#ef5366"; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(cx + cw/2, cy - 18); ctx.lineTo(cx + cw/2, cy + ch + 16); ctx.stroke();
+    ctx.fillStyle = "#dc394f"; ctx.fillRect(cx, cy, cw, ch);
+  });
 
-  // Ground puddle.
-  ctx.beginPath();ctx.ellipse(300,480,220,35,-0.03,0,Math.PI*2);ctx.fillStyle="rgba(90,125,163,0.18)";ctx.fill();
-  ctx.strokeStyle="rgba(255,85,111,0.25)";ctx.lineWidth=3;ctx.stroke();
+  // Wet ground and the cardboard box Pepe is sitting on.
+  ctx.beginPath(); ctx.ellipse(300, 500, 220, 34, -0.03, 0, Math.PI * 2);
+  ctx.fillStyle = "rgba(90,125,163,0.18)"; ctx.fill();
+  ctx.strokeStyle = "rgba(255,85,111,0.22)"; ctx.lineWidth = 3; ctx.stroke();
+  ctx.save(); ctx.translate(92, 365); ctx.rotate(-0.035);
+  roundRect(ctx, 0, 0, 190, 126, 8); ctx.fillStyle = "#76513e"; ctx.fill();
+  ctx.strokeStyle = "#bd9472"; ctx.lineWidth = 5; ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(12, 12); ctx.lineTo(178, 12); ctx.strokeStyle = "rgba(35,22,20,.35)"; ctx.lineWidth = 3; ctx.stroke();
+  ctx.fillStyle = "#21191b"; ctx.font = `800 37px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.fillText("REKT", 95, 67); ctx.restore();
 
-  // Small REKT sign.
-  ctx.save();ctx.translate(85,390);ctx.rotate(-0.04);
-  roundRect(ctx,0,0,128,85,8);ctx.fillStyle="#6b5149";ctx.fill();ctx.strokeStyle="#b18b72";ctx.lineWidth=5;ctx.stroke();
-  ctx.fillStyle="#1b1317";ctx.font=`800 34px ${FONT}`;ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText("REKT",64,44);
-  ctx.restore();
+  // Pepe's oversized worn hoodie and slumped seated posture.
+  ctx.beginPath();
+  ctx.moveTo(176, 300); ctx.quadraticCurveTo(210, 265, 286, 276);
+  ctx.quadraticCurveTo(382, 292, 400, 405); ctx.lineTo(390, 474);
+  ctx.lineTo(168, 474); ctx.quadraticCurveTo(138, 390, 176, 300); ctx.closePath();
+  const hoodie = ctx.createLinearGradient(170, 275, 390, 480);
+  hoodie.addColorStop(0, "#393747"); hoodie.addColorStop(1, "#111522");
+  ctx.fillStyle = hoodie; ctx.fill(); ctx.strokeStyle = "#827b8e"; ctx.lineWidth = 7; ctx.stroke();
 
-  // Hoodie body.
-  ctx.beginPath();ctx.moveTo(190,315);ctx.quadraticCurveTo(235,275,315,300);ctx.quadraticCurveTo(415,340,422,475);
-  ctx.lineTo(170,475);ctx.quadraticCurveTo(135,390,190,315);ctx.closePath();
-  const hoodie=ctx.createLinearGradient(190,300,390,470);hoodie.addColorStop(0,"#463d49");hoodie.addColorStop(1,"#141725");
-  ctx.fillStyle=hoodie;ctx.fill();ctx.strokeStyle="#8b7a86";ctx.lineWidth=7;ctx.stroke();
-  // Hood folds and sleeves.
-  ctx.beginPath();ctx.moveTo(190,360);ctx.quadraticCurveTo(235,420,280,440);ctx.strokeStyle="#887b88";ctx.lineWidth=9;ctx.stroke();
-  ctx.beginPath();ctx.moveTo(390,350);ctx.quadraticCurveTo(350,415,310,430);ctx.stroke();
+  // Hood framing the head (no beanie), shoulders hunched forward.
+  ctx.beginPath(); ctx.moveTo(174, 257);
+  ctx.quadraticCurveTo(165, 120, 285, 105);
+  ctx.quadraticCurveTo(405, 115, 405, 265);
+  ctx.quadraticCurveTo(370, 218, 338, 207);
+  ctx.quadraticCurveTo(270, 180, 208, 226);
+  ctx.closePath();
+  ctx.fillStyle = "#252536"; ctx.fill(); ctx.strokeStyle = "#77758a"; ctx.lineWidth = 8; ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(196, 238); ctx.quadraticCurveTo(285, 192, 382, 240);
+  ctx.strokeStyle = "#5e5b70"; ctx.lineWidth = 12; ctx.stroke();
 
-  // Face.
-  ctx.beginPath();ctx.ellipse(292,250,94,90,-0.08,0,Math.PI*2);
-  const skin=ctx.createLinearGradient(220,180,360,330);skin.addColorStop(0,"#7ed34b");skin.addColorStop(1,"#267b36");
-  ctx.fillStyle=skin;ctx.fill();ctx.strokeStyle="#173b2a";ctx.lineWidth=7;ctx.stroke();
+  // Green Pepe face, drooped eyelids, heavy tears and a trembling frown.
+  ctx.beginPath(); ctx.ellipse(290, 258, 91, 82, -0.06, 0, Math.PI * 2);
+  const skin = ctx.createLinearGradient(220, 185, 360, 330);
+  skin.addColorStop(0, "#80d34e"); skin.addColorStop(1, "#287b38");
+  ctx.fillStyle = skin; ctx.fill(); ctx.strokeStyle = "#173b2a"; ctx.lineWidth = 7; ctx.stroke();
 
-  // Beanie.
-  ctx.beginPath();ctx.moveTo(198,228);ctx.quadraticCurveTo(200,122,292,120);ctx.quadraticCurveTo(385,118,390,230);
-  ctx.quadraticCurveTo(300,192,198,228);ctx.closePath();ctx.fillStyle="#20283a";ctx.fill();ctx.strokeStyle="#77839a";ctx.lineWidth=7;ctx.stroke();
-  ctx.beginPath();ctx.moveTo(204,216);ctx.quadraticCurveTo(300,190,384,218);ctx.strokeStyle="#59657c";ctx.lineWidth=15;ctx.stroke();
+  ctx.beginPath();
+  ctx.ellipse(251, 251, 27, 15, 0.12, Math.PI, Math.PI * 2);
+  ctx.ellipse(327, 251, 27, 15, -0.12, Math.PI, Math.PI * 2);
+  ctx.fillStyle = "#17251e"; ctx.fill();
+  ctx.beginPath(); ctx.ellipse(254, 257, 11, 12, 0, 0, Math.PI * 2);
+  ctx.ellipse(326, 257, 11, 12, 0, 0, Math.PI * 2);
+  ctx.fillStyle = "#080e16"; ctx.fill();
+  ctx.beginPath(); ctx.moveTo(226, 239); ctx.quadraticCurveTo(250, 220, 275, 239);
+  ctx.moveTo(305, 239); ctx.quadraticCurveTo(330, 220, 354, 239);
+  ctx.strokeStyle = "#24502d"; ctx.lineWidth = 8; ctx.stroke();
 
-  // Tired eyes, tears, and sad mouth.
-  ctx.beginPath();ctx.ellipse(253,248,25,18,0.12,0,Math.PI*2);ctx.ellipse(326,248,25,18,-0.12,0,Math.PI*2);
-  ctx.fillStyle="#d8e7dc";ctx.fill();
-  ctx.beginPath();ctx.ellipse(254,252,12,13,0,0,Math.PI*2);ctx.ellipse(327,252,12,13,0,0,Math.PI*2);ctx.fillStyle="#101a25";ctx.fill();
-  ctx.beginPath();ctx.moveTo(231,275);ctx.quadraticCurveTo(292,247,353,275);ctx.strokeStyle="#20372c";ctx.lineWidth=7;ctx.stroke();
-  ctx.beginPath();ctx.moveTo(251,267);ctx.quadraticCurveTo(241,303,258,317);ctx.quadraticCurveTo(269,301,251,267);ctx.moveTo(330,268);ctx.quadraticCurveTo(320,304,337,316);ctx.quadraticCurveTo(348,300,330,268);
-  ctx.fillStyle="#79dfff";ctx.fill();ctx.strokeStyle="#b7f3ff";ctx.lineWidth=3;ctx.stroke();
-  ctx.beginPath();ctx.moveTo(262,300);ctx.quadraticCurveTo(292,320,325,300);ctx.strokeStyle="#6e302b";ctx.lineWidth=9;ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(241, 270); ctx.quadraticCurveTo(229, 304, 248, 325);
+  ctx.quadraticCurveTo(264, 307, 241, 270);
+  ctx.moveTo(335, 270); ctx.quadraticCurveTo(323, 305, 342, 325);
+  ctx.quadraticCurveTo(357, 306, 335, 270);
+  ctx.fillStyle = "#75dfff"; ctx.fill(); ctx.strokeStyle = "#c2f4ff"; ctx.lineWidth = 3; ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(257, 302); ctx.quadraticCurveTo(290, 284, 325, 302);
+  ctx.strokeStyle = "#183a29"; ctx.lineWidth = 9; ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(270, 309); ctx.quadraticCurveTo(290, 326, 312, 309);
+  ctx.strokeStyle = "#e18b38"; ctx.lineWidth = 7; ctx.stroke();
 
-  // Folded arms.
-  ctx.beginPath();ctx.moveTo(205,345);ctx.quadraticCurveTo(290,410,385,350);
-  ctx.strokeStyle="#27743b";ctx.lineWidth=38;ctx.lineCap="round";ctx.stroke();
-  ctx.beginPath();ctx.moveTo(215,350);ctx.quadraticCurveTo(295,395,369,353);
-  ctx.strokeStyle="#9ad65c";ctx.lineWidth=7;ctx.stroke();
+  // Arms wrapped around his knees; sneakers visible below the oversized hoodie.
+  ctx.beginPath(); ctx.moveTo(195, 348); ctx.quadraticCurveTo(280, 408, 365, 350);
+  ctx.strokeStyle = "#28763c"; ctx.lineWidth = 34; ctx.lineCap = "round"; ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(205, 351); ctx.quadraticCurveTo(282, 392, 354, 354);
+  ctx.strokeStyle = "#9bd65c"; ctx.lineWidth = 7; ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(210, 472, 62, 28, -0.15, 0, Math.PI * 2);
+  ctx.ellipse(340, 472, 62, 28, 0.12, 0, Math.PI * 2);
+  ctx.fillStyle = "#171923"; ctx.fill(); ctx.strokeStyle = "#a3a2b0"; ctx.lineWidth = 5; ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(166, 472); ctx.lineTo(246, 472);
+  ctx.moveTo(296, 472); ctx.lineTo(378, 472);
+  ctx.strokeStyle = "#d2d2dc"; ctx.lineWidth = 5; ctx.stroke();
 
   ctx.restore();
 }
