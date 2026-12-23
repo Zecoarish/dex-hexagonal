@@ -16,6 +16,7 @@ type Props = {
   onReverse: (id: number) => void;
   onEdit: (id: number, tp: number | null, sl: number | null) => string | null;
   onCancelOrder: (id: number) => void;
+  onSelectPair: (pair: string) => void;
 };
 
 const tabs = ["Balances", "Positions", "Outcomes", "Open Orders", "TWAP", "Trade History", "Funding History", "Order History"];
@@ -37,9 +38,9 @@ export default function AccountTabs(props: Props) {
             {[[ "Available Balance", `$${fmt(props.balance)}` ], [ "Account Equity", `$${fmt(props.equity)}` ], [ "Open Positions", String(props.positions.length) ], [ "Open Orders", String(props.orders.length) ]].map(([label, value]) => <div key={label}><p className="text-[10px] text-zinc-500">{label}</p><p className="text-[13px] font-mono text-zinc-100 mt-1">{value}</p></div>)}
           </div>
         ) : tab === "Positions" ? (
-          <PositionsPanel positions={props.positions} history={[]} prices={props.prices} balance={props.balance} onClose={props.onClose} onReverse={props.onReverse} onEdit={props.onEdit} />
+          <PositionsPanel positions={props.positions} history={[]} prices={props.prices} balance={props.balance} onClose={props.onClose} onReverse={props.onReverse} onEdit={props.onEdit} onSelectPair={props.onSelectPair} />
         ) : tab === "Outcomes" || tab === "Trade History" ? (
-          <PositionsPanel positions={[]} history={props.history} prices={props.prices} balance={props.balance} onClose={props.onClose} onReverse={props.onReverse} onEdit={props.onEdit} />
+          <PositionsPanel positions={[]} history={props.history} prices={props.prices} balance={props.balance} onClose={props.onClose} onReverse={props.onReverse} onEdit={props.onEdit} onSelectPair={props.onSelectPair} />
         ) : tab === "Open Orders" ? (
           props.orders.length ? <div className="space-y-2">{props.orders.map((o) => (
             <div key={o.id} className="grid grid-cols-2 sm:grid-cols-6 gap-2 items-center border border-white/[0.06] rounded-md bg-black/20 p-3 text-[11px]">
