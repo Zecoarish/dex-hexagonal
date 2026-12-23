@@ -119,13 +119,13 @@ export default function BotDashboard() {
         <State ok={true}>DEMO ONLY</State>
       </div>
 
-      {loading && <div className="rounded-xl border border-white/10 bg-[#121820] p-5 text-sm text-zinc-400">Checking secure configuration and Hyperliquid market…</div>}
+      {loading && <div className="rounded-xl border border-white/10 bg-[#171321] p-5 text-sm text-zinc-400">Checking secure configuration and Hyperliquid market…</div>}
       {error && <div className="rounded-xl border border-red-500/20 bg-red-500/5 p-4 text-sm text-red-300">{error}</div>}
 
       <StrategyCompetition />
 
       {status && (
-        <section className="rounded-xl border border-white/10 bg-[#121820] p-4">
+        <section className="rounded-xl border border-white/10 bg-[#171321] p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-semibold">Paper execution engine</h2>
             <State ok={status.settings.enabled===1}>{status.settings.enabled===1 ? "Paper bot running" : "Paper bot stopped"}</State>
@@ -139,7 +139,7 @@ export default function BotDashboard() {
         </section>
       )}
 
-      {paper && <section className="mt-3 rounded-xl border border-white/10 bg-[#121820] p-4">
+      {paper && <section className="mt-3 rounded-xl border border-white/10 bg-[#171321] p-4">
         <div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="font-semibold">Paper trading · $10,000</h2><p className="mt-1 text-xs text-zinc-500">Virtual balance only — no live orders.</p></div><State ok={paper.settings.enabled===1}>{paper.settings.enabled===1?"Running":"Stopped"}</State></div>
         {(() => {
           const markBySymbol = new Map((market?.markets || []).map(m => [m.symbol, Number(m.price)]));
@@ -211,7 +211,7 @@ export default function BotDashboard() {
         })}</div> : <p className="mt-2 rounded-lg border border-dashed border-white/10 p-4 text-center text-xs text-zinc-500">Belum ada posisi yang ditutup. Trade yang selesai akan muncul di sini.</p>}
         <h3 className="mt-5 text-sm font-semibold">Recent events</h3>{paper.events.slice(0,6).map((e,i)=><p key={i} className="mt-2 text-xs text-zinc-400">{e.event} {e.symbol||""} — {e.detail}</p>)}
       </section>}
-      <section className="mt-3 rounded-xl border border-white/10 bg-[#121820] p-4">
+      <section className="mt-3 rounded-xl border border-white/10 bg-[#171321] p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="font-semibold">Hyperliquid perpetual market scanner</h2>
