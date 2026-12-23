@@ -77,7 +77,7 @@ export async function GET(req: NextRequest) {
       baseUrl: HL_INFO,
       eligibleUsdtPerpetualCount: markets.length,
       scannedAt: new Date().toISOString(),
-      markets: markets.slice(0, 40),
+      markets: markets.slice(0, 100),
       notice: "Live Hyperliquid perpetual market data (USDC-margined where applicable). Paper trading only; no live orders are sent.",
     });
   } catch (error) {
