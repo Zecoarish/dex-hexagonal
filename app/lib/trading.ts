@@ -149,5 +149,6 @@ export function settle(a: Acct, id: number, exit: number, reason: string): Acct 
     balance: a.balance + p.margin + pnl,
     positions: a.positions.filter((x) => x.id !== id),
     history: [trade, ...a.history].slice(0, 30),
+    orders: a.orders ?? [],
   };
 }
