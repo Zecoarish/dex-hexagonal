@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 type Status = {
   environment: string;
   executionEnabled: boolean;
-  automationDeployed: boolean;
+  automationConfigured: boolean;
   settings: { enabled: number; mode: string; updated_at: string | null };
   credentials: { futuresConfigured: boolean; spotConfigured: boolean };
   notice: string;
@@ -102,37 +102,18 @@ export default function BotDashboard() {
       {error && <div className="rounded-xl border border-red-500/20 bg-red-500/5 p-4 text-sm text-red-300">{error}</div>}
 
       {status && (
-        <>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <section className="rounded-xl border border-white/10 bg-[#121820] p-4">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="font-semibold">Futures Demo API</h2>
-                <State ok={status.credentials.futuresConfigured}>{status.credentials.futuresConfigured ? "Configured" : "Missing"}</State>
-              </div>
-              <p className="mt-2 text-xs text-zinc-500">Credentials are checked server-side. Values are never sent to this page.</p>
-            </section>
-            <section className="rounded-xl border border-white/10 bg-[#121820] p-4">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="font-semibold">Spot Demo API</h2>
-                <State ok={status.credentials.spotConfigured}>{status.credentials.spotConfigured ? "Configured" : "Missing"}</State>
-              </div>
-              <p className="mt-2 text-xs text-zinc-500">Spot credentials are kept separate from Futures.</p>
-            </section>
+        <section className="rounded-xl border border-white/10 bg-[#121820] p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-semibold">Paper execution engine</h2>
+            <State ok={status.settings.enabled===1}>{status.settings.enabled===1 ? "Paper bot running" : "Paper bot stopped"}</State>
           </div>
-
-          <section className="mt-3 rounded-xl border border-white/10 bg-[#121820] p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="font-semibold">Execution engine</h2>
-              <State ok={false}>Not active</State>
-            </div>
-            <div className="mt-4 grid gap-3 sm:grid-cols-3">
-              <div className="rounded-lg bg-black/20 p-3"><p className="text-xs text-zinc-500">Virtual capital</p><p className="mt-1 font-mono text-xl">$10,000</p></div>
-              <div className="rounded-lg bg-black/20 p-3"><p className="text-xs text-zinc-500">Execution</p><p className="mt-1 text-sm font-semibold">Disabled</p></div>
-              <div className="rounded-lg bg-black/20 p-3"><p className="text-xs text-zinc-500">Automation</p><p className="mt-1 text-sm font-semibold">Not deployed</p></div>
-            </div>
-            <p className="mt-4 rounded-lg border border-amber-400/20 bg-amber-400/5 p-3 text-xs leading-5 text-amber-200">{status.notice} No orders can be sent in this stage.</p>
-          </section>
-        </>
+          <div className="mt-4 grid gap-3 sm:grid-cols-3">
+            <div className="rounded-lg bg-black/20 p-3"><p className="text-xs text-zinc-500">Execution mode</p><p className="mt-1 text-sm font-semibold">Paper only</p></div>
+            <div className="rounded-lg bg-black/20 p-3"><p className="text-xs text-zinc-500">Market data</p><p className="mt-1 text-sm font-semibold">Hyperliquid public API</p></div>
+            <div className="rounded-lg bg-black/20 p-3"><p className="text-xs text-zinc-500">Cron configuration</p><p className="mt-1 text-sm font-semibold">{status.automationConfigured ? "Present in repository" : "Missing"}</p></div>
+          </div>
+          <p className="mt-4 rounded-lg border border-amber-400/20 bg-amber-400/5 p-3 text-xs leading-5 text-amber-200">{status.notice}</p>
+        </section>
       )}
 
       {paper && <section className="mt-3 rounded-xl border border-white/10 bg-[#121820] p-4">
@@ -140,7 +121,7 @@ export default function BotDashboard() {
         <div className="mt-3 grid grid-cols-2 gap-3"><div className="rounded-lg bg-black/20 p-3"><p className="text-xs text-zinc-500">Cash balance</p><p className="font-mono text-xl">${(paper.account?.balance??10000).toFixed(2)}</p></div><div className="rounded-lg bg-black/20 p-3"><p className="text-xs text-zinc-500">Realized PnL</p><p className="font-mono text-xl">${(paper.account?.realized_pnl??0).toFixed(2)}</p></div></div>
         <div className="mt-3 flex flex-wrap gap-2"><button disabled={paperBusy||paper.settings.enabled===1} onClick={()=>paperAction("start")} className="rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-black disabled:opacity-40">Start paper bot</button><button disabled={paperBusy||paper.settings.enabled!==1} onClick={()=>paperAction("stop")} className="rounded-lg border border-white/15 px-4 py-2 text-sm disabled:opacity-40">Stop bot</button><button disabled={paperBusy} onClick={()=>paperAction("reset")} className="rounded-lg border border-red-400/30 px-4 py-2 text-sm text-red-300 disabled:opacity-40">Reset $10k</button></div>
         {paperError&&<p className="mt-2 text-sm text-red-300">{paperError}</p>}
-        <p className="mt-3 text-[11px] leading-5 text-zinc-500">AGGRESSIVE PAPER MODE: simulated 50x leverage · 15m EMA 9/21 crossover · scan top 100 markets by volume · max 20 open positions · risk 0.5% per position · initial stop 1.5%. No fixed TP: hold while momentum persists, then exit on confirmed opposite EMA crossover or ATR-based trailing stop. Cron evaluates every 15 minutes once deployed.</p>
+        <p className="mt-3 text-[11px] leading-5 text-zinc-500">AGGRESSIVE PAPER MODE: simulated 50x leverage · 15m EMA 9/21 crossover · scan top 100 markets by volume · max 20 open positions · 0.5% equity margin allocation per position at 50x (about 25% equity notional) · initial stop 1.5% (about 0.375% equity loss before fees/slippage). No fixed TP: hold while momentum persists, then exit on confirmed opposite EMA crossover or ATR-based trailing stop. Cron evaluates every 15 minutes once deployed.</p>
         <h3 className="mt-4 text-sm font-semibold">Open positions ({paper.positions.length}/20)</h3>{paper.positions.length===0?<p className="mt-2 text-xs text-zinc-500">No open positions.</p>:<div className="mt-2 space-y-2">{paper.positions.map(p=><div key={p.id} className="rounded-lg bg-black/20 p-3 text-xs"><b>{p.symbol} · {p.side}</b><p className="mt-1 text-zinc-400">Entry {p.entry_price} · Trailing SL {p.stop_price} · TP Dynamic</p></div>)}</div>}
         <h3 className="mt-4 text-sm font-semibold">Recent events</h3>{paper.events.slice(0,6).map((e,i)=><p key={i} className="mt-2 text-xs text-zinc-400">{e.event} {e.symbol||""} — {e.detail}</p>)}
       </section>}
