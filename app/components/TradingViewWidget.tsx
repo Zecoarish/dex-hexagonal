@@ -21,7 +21,7 @@ function TradingViewWidget({ symbol = "BINANCE:BTCUSDT.P" }: { symbol?: string }
       theme: "dark",
       style: "1",
       locale: "en",
-      backgroundColor: "#0c0d0f",
+      backgroundColor: "#100D19",
       hide_side_toolbar: true,
       allow_symbol_change: false,
       save_image: false,
