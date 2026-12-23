@@ -42,7 +42,7 @@ export default function PortfolioView() {
   );
 
   const chartUp = series.pnl >= 0;
-  const chartColor = metric === "equity" ? "#3B82F6" : chartUp ? "#4ade80" : "#f87171";
+  const chartColor = metric === "equity" ? "#8B5CF6" : chartUp ? "#4ade80" : "#f87171";
   const dataKey = metric;
   const hasEnoughData = series.points.length > 1;
 
@@ -55,7 +55,7 @@ export default function PortfolioView() {
         <StatCard label="Unrealized PnL" value={`${upnl >= 0 ? "+" : ""}${fmt(upnl)}`} cls={upnl >= 0 ? G : R} />
       </div>
 
-      <section className="bg-[#0c0d0f] border border-white/[0.06] rounded-xl p-4">
+      <section className="bg-[#100D19] border border-white/[0.06] rounded-xl p-4">
         <div className="flex items-start justify-between gap-3 mb-3">
           <div>
             <h3 className="text-[12px] text-zinc-500">
@@ -83,7 +83,7 @@ export default function PortfolioView() {
                   key={m}
                   onClick={() => setMetric(m)}
                   className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition ${
-                    metric === m ? "bg-white/[0.14] text-white" : "text-zinc-500"
+                    metric === m ? "bg-violet-400/15 text-violet-200" : "text-zinc-500"
                   }`}
                 >
                   {m === "pnl" ? "PnL" : "Equity"}
@@ -99,7 +99,7 @@ export default function PortfolioView() {
               key={t}
               onClick={() => setTf(t)}
               className={`flex-1 py-1.5 rounded-lg text-[12px] font-semibold transition ${
-                tf === t ? "bg-white text-black" : "bg-white/[0.05] text-zinc-400 hover:text-white"
+                tf === t ? "bg-violet-400 text-[#100D19]" : "bg-white/[0.05] text-zinc-400 hover:text-white"
               }`}
             >
               {t === "ALL" ? "All-time" : t}
@@ -142,7 +142,7 @@ export default function PortfolioView() {
                   <ReferenceLine y={0} stroke="rgba(255,255,255,0.18)" strokeDasharray="3 3" />
                 )}
                 <Tooltip
-                  contentStyle={{ background: "#121820", border: "1px solid rgba(255,255,255,0.1)", fontSize: 12 }}
+                  contentStyle={{ background: "#171321", border: "1px solid rgba(255,255,255,0.1)", fontSize: 12 }}
                   labelFormatter={(t) => formatTooltipTime(Number(t))}
                   formatter={(v: number) => [
                     metric === "pnl" ? `${v >= 0 ? "+" : "-"}$${fmt(Math.abs(v))}` : `$${fmt(v)}`,
@@ -168,7 +168,7 @@ export default function PortfolioView() {
         </div>
       </section>
 
-      <section className="bg-[#0c0d0f] border border-white/[0.06] rounded-xl p-4">
+      <section className="bg-[#100D19] border border-white/[0.06] rounded-xl p-4">
         <h3 className="text-[14px] font-semibold mb-3">Open Positions ({acct.positions.length})</h3>
         {acct.positions.length ? (
           <div className="space-y-2">
@@ -207,7 +207,7 @@ export default function PortfolioView() {
         )}
       </section>
 
-      <section className="bg-[#0c0d0f] border border-white/[0.06] rounded-xl p-4">
+      <section className="bg-[#100D19] border border-white/[0.06] rounded-xl p-4">
         <h3 className="text-[14px] font-semibold mb-3">Trading Stats</h3>
         <div className="grid grid-cols-3 gap-2">
           <StatCard label="Closed Trades" value={String(closedTrades.length)} />
