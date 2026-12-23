@@ -64,35 +64,81 @@ export function TradingProvider({
   const lastSample = useRef(0);
 
   useEffect(() => {
-    try {
-      let raw = localStorage.getItem(KEY);
-      if (!raw) {
-        // one-time migration of the old shared save into the first account that logs in
-        const legacy = localStorage.getItem(LEGACY_KEY);
-        if (legacy) {
-          raw = legacy;
-          localStorage.setItem(KEY, legacy);
-          localStorage.removeItem(LEGACY_KEY);
+    let active = true;
+    const restore = async () => {
+      let localAcct: Acct | null = null;
+      let localEquity: EquityPoint[] = [];
+      try {
+        let raw = localStorage.getItem(KEY);
+        if (!raw) {
+          const legacy = localStorage.getItem(LEGACY_KEY);
+          if (legacy) {
+            raw = legacy;
+            localStorage.setItem(KEY, legacy);
+            localStorage.removeItem(LEGACY_KEY);
+          }
         }
+        if (raw) localAcct = JSON.parse(raw) as Acct;
+        localEquity = loadHistory(EQ_KEY);
+      } catch {}
+      try {
+        const res = await fetch("/api/trading/account", { cache: "no-store", credentials: "include" });
+        if (res.ok) {
+          const data = await res.json();
+          if (!active) return;
+          if (data.exists && data.account) {
+            const saved = data.account as Acct;
+            saved.positions = (saved.positions || []).map((p) => ({ marginMode: "ISOLATED", ...p }));
+            setAcct(saved);
+            const history = Array.isArray(data.equityHistory) ? data.equityHistory : [];
+            setEquityHistory(history);
+            lastId.current = saved.history?.[0]?.id ?? null;
+            try { localStorage.setItem(KEY, JSON.stringify(saved)); saveHistory(EQ_KEY, history); } catch {}
+          } else {
+            const seed = localAcct ?? EMPTY;
+            setAcct(seed);
+            setEquityHistory(localEquity);
+            lastId.current = seed.history?.[0]?.id ?? null;
+            await fetch("/api/trading/account", {
+              method: "POST", headers: { "Content-Type": "application/json" },
+              credentials: "include",
+              body: JSON.stringify({ account: seed, equityHistory: localEquity }),
+            });
+          }
+        } else {
+          if (localAcct) {
+            localAcct.positions = (localAcct.positions || []).map((p) => ({ marginMode: "ISOLATED", ...p }));
+            setAcct(localAcct); lastId.current = localAcct.history?.[0]?.id ?? null;
+          }
+          setEquityHistory(localEquity);
+        }
+      } catch {
+        if (localAcct) {
+          localAcct.positions = (localAcct.positions || []).map((p) => ({ marginMode: "ISOLATED", ...p }));
+          setAcct(localAcct); lastId.current = localAcct.history?.[0]?.id ?? null;
+        }
+        setEquityHistory(localEquity);
+      } finally {
+        if (active) setLoaded(true);
       }
-      if (raw) {
-        const a = JSON.parse(raw) as Acct;
-        a.positions = a.positions.map((p) => ({ marginMode: "ISOLATED", ...p }));
-        setAcct(a);
-        lastId.current = a.history[0]?.id ?? null;
-      }
-    } catch {}
-    setEquityHistory(loadHistory(EQ_KEY));
-    setLoaded(true);
+    };
+    void restore();
+    return () => { active = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
     if (!loaded) return;
-    try {
-      localStorage.setItem(KEY, JSON.stringify(acct));
-    } catch {}
-  }, [acct, loaded]);
+    try { localStorage.setItem(KEY, JSON.stringify(acct)); } catch {}
+    const timer = setTimeout(() => {
+      void fetch("/api/trading/account", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        credentials: "include", keepalive: true,
+        body: JSON.stringify({ account: acct, equityHistory }),
+      }).catch((error) => console.error("Manual account sync failed:", error));
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [acct, equityHistory, loaded]);
 
   useEffect(() => {
     if (!loaded) return;
