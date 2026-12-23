@@ -4,10 +4,10 @@ import { getCloudflareContext } from "@opennextjs/cloudflare";
 export const dynamic = "force-dynamic";
 
 const COOKIE = "hexagonal_session";
+// Demo-only endpoints. Never fall back to Binance Live market data.
 const MARKET_HOSTS = [
   { url: "https://demo-fapi.binance.com", source: "BINANCE_FUTURES_DEMO" },
   { url: "https://testnet.binancefuture.com", source: "BINANCE_FUTURES_DEMO_LEGACY_HOST" },
-  { url: "https://fapi.binance.com", source: "BINANCE_FUTURES_PUBLIC_LIVE_READ_ONLY" },
 ] as const;
 
 async function sha256Hex(value: string) {
@@ -51,16 +51,20 @@ export async function GET(req: NextRequest) {
     ).bind(tokenHash, now).first();
     if (!session) return reply({ error: "Unauthorized" }, 401);
 
-    let lastFailure = "No Binance market endpoint responded.";
+    const diagnostics: string[] = [];
     for (const host of MARKET_HOSTS) {
       try {
-        const options = { headers: { Accept: "application/json" }, signal: AbortSignal.timeout(10000) };
+        const options = {
+          headers: { Accept: "application/json", "User-Agent": "Hexagonal-Demo-Bot/1.0" },
+          signal: AbortSignal.timeout(10000),
+        };
         const [infoRes, tickerRes] = await Promise.all([
           fetch(`${host.url}/fapi/v1/exchangeInfo`, options),
           fetch(`${host.url}/fapi/v1/ticker/24hr`, options),
         ]);
+
         if (!infoRes.ok || !tickerRes.ok) {
-          lastFailure = `${host.source}: exchangeInfo HTTP ${infoRes.status}, ticker HTTP ${tickerRes.status}`;
+          diagnostics.push(`${host.source}: exchangeInfo HTTP ${infoRes.status}, ticker HTTP ${tickerRes.status}`);
           continue;
         }
 
@@ -85,7 +89,7 @@ export async function GET(req: NextRequest) {
           .sort((a, b) => b.quoteVolume24h - a.quoteVolume24h);
 
         if (markets.length === 0) {
-          lastFailure = `${host.source}: no eligible USDT perpetual markets returned`;
+          diagnostics.push(`${host.source}: no eligible USDT perpetual markets returned`);
           continue;
         }
 
@@ -96,19 +100,22 @@ export async function GET(req: NextRequest) {
           eligibleUsdtPerpetualCount: markets.length,
           scannedAt: new Date().toISOString(),
           markets: markets.slice(0, 40),
-          notice: host.source === "BINANCE_FUTURES_PUBLIC_LIVE_READ_ONLY"
-            ? "Fallback market prices are LIVE public data for display only. Paper trading only; no Binance orders are sent."
-            : "Demo market data only. This endpoint cannot place orders.",
+          notice: "Demo market data only. No Binance orders are sent.",
         });
       } catch (error) {
-        lastFailure = `${host.source}: ${error instanceof Error ? error.message : "request failed"}`;
+        diagnostics.push(`${host.source}: ${error instanceof Error ? error.message : "request failed"}`);
       }
     }
 
-    console.error("BOT MARKET ERROR", lastFailure);
-    return reply({ error: "Binance market data unavailable from Demo and fallback endpoints.", detail: lastFailure }, 502);
+    const detail = diagnostics.join(" | ") || "No Demo endpoint responded.";
+    console.error("BOT MARKET ERROR", detail);
+    return reply({
+      error: "Binance Futures Demo market data is unavailable from this Worker.",
+      detail,
+      liveFallback: false,
+    }, 502);
   } catch (error) {
     console.error("BOT MARKET ERROR", error instanceof Error ? error.message : "unknown");
-    return reply({ error: "Unable to load Binance market data." }, 500);
+    return reply({ error: "Unable to load Binance Demo market data." }, 500);
   }
 }
