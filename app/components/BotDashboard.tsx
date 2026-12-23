@@ -18,7 +18,7 @@ type Market = {
   quoteVolume24h: number;
 };
 type EquityPoint = { ts:number; balance:number; equity:number; realized_pnl:number };
-type PaperData = { capital:number; settings:{enabled:number;mode:string}; account:{balance:number;realized_pnl:number}|null; positions:Array<{id:string;symbol:string;side:string;qty:number;entry_price:number;stop_price:number;take_price:number;leverage:number;margin:number;opened_at:string}>; events:Array<{event:string;symbol:string|null;detail:string|null;created_at:string}>; equityHistory:EquityPoint[]; range:string; };
+type PaperData = { capital:number; settings:{enabled:number;mode:string}; account:{balance:number;realized_pnl:number}|null; positions:Array<{id:string;symbol:string;side:string;qty:number;entry_price:number;stop_price:number;take_price:number;leverage:number;margin:number;opened_at:string}>; events:Array<{event:string;symbol:string|null;detail:string|null;created_at:string}>; tradeHistory:Array<{id:string;symbol:string;side:string;qty:number;entry_price:number;exit_price:number|null;leverage:number;margin:number;realized_pnl:number;opened_at:string;closed_at:string|null}>; historyStats:{trades:number;wins:number;losses:number;realized:number}; equityHistory:EquityPoint[]; range:string; };
 type MarketData = {
   source: string;
   eligibleUsdtPerpetualCount: number;
@@ -189,7 +189,24 @@ export default function BotDashboard() {
         {paperError&&<p className="mt-2 text-sm text-red-300">{paperError}</p>}
         <p className="mt-3 text-[11px] leading-5 text-zinc-500">ADAPTIVE PAPER MODE: simulated 1–50x leverage and dynamic margin per setup score · weak setups are skipped · total open margin capped at 8% of equity · max 20 open positions · 15m EMA 9/21 crossover · scan top 100 markets by volume · initial stop 1.5% (before fees/slippage). No fixed TP: hold while momentum persists, then exit on confirmed opposite EMA crossover or ATR-based trailing stop. Cron evaluates every 15 minutes once deployed.</p>
 
-        <h3 className="mt-4 text-sm font-semibold">Recent events</h3>{paper.events.slice(0,6).map((e,i)=><p key={i} className="mt-2 text-xs text-zinc-400">{e.event} {e.symbol||""} — {e.detail}</p>)}
+        <h3 className="mt-5 text-sm font-semibold">Trade history · Closed positions</h3>
+        <div className="mt-2 grid grid-cols-3 gap-2">
+          <div className="rounded-lg bg-black/20 p-2"><p className="text-[10px] text-zinc-500">Closed trades</p><p className="font-mono text-base">{Number(paper.historyStats?.trades||0)}</p></div>
+          <div className="rounded-lg bg-black/20 p-2"><p className="text-[10px] text-zinc-500">Win rate</p><p className="font-mono text-base">{paper.historyStats?.trades ? (Number(paper.historyStats.wins)/Number(paper.historyStats.trades)*100).toFixed(1) : "0.0"}%</p></div>
+          <div className="rounded-lg bg-black/20 p-2"><p className="text-[10px] text-zinc-500">Realized total</p><p className={`font-mono text-base ${Number(paper.historyStats?.realized||0)>=0?"text-emerald-300":"text-red-300"}`}>{Number(paper.historyStats?.realized||0)>=0?"+":""}${Number(paper.historyStats?.realized||0).toFixed(2)}</p></div>
+        </div>
+        {paper.tradeHistory?.length ? <div className="mt-3 space-y-2">{paper.tradeHistory.map(t=>{
+          const pnl=Number(t.realized_pnl||0), margin=Number(t.margin||0), roi=margin>0?pnl/margin*100:0;
+          return <div key={t.id} className="rounded-lg border border-white/[0.06] bg-black/20 p-3 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2"><b>{t.symbol} · <span className={t.side==="LONG"?"text-emerald-300":"text-red-300"}>{t.side}</span></b><b className={pnl>=0?"text-emerald-300":"text-red-300"}>{pnl>=0?"+":""}${pnl.toFixed(4)} ({roi>=0?"+":""}{roi.toFixed(2)}%)</b></div>
+            <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-zinc-400">
+              <span>Entry: <b className="text-zinc-200">{money(Number(t.entry_price))}</b></span><span>Exit: <b className="text-zinc-200">{t.exit_price==null?"—":money(Number(t.exit_price))}</b></span>
+              <span>Leverage: <b className="text-zinc-200">{Number(t.leverage)||50}x</b></span><span>Margin: <b className="text-zinc-200">${money(margin)}</b></span>
+              <span>Qty: <b className="text-zinc-200">{Number(t.qty).toLocaleString("en-US",{maximumFractionDigits:6})}</b></span><span>Closed: <b className="text-zinc-200">{t.closed_at?new Date(t.closed_at).toLocaleString():"—"}</b></span>
+            </div>
+          </div>;
+        })}</div> : <p className="mt-2 rounded-lg border border-dashed border-white/10 p-4 text-center text-xs text-zinc-500">Belum ada posisi yang ditutup. Trade yang selesai akan muncul di sini.</p>}
+        <h3 className="mt-5 text-sm font-semibold">Recent events</h3>{paper.events.slice(0,6).map((e,i)=><p key={i} className="mt-2 text-xs text-zinc-400">{e.event} {e.symbol||""} — {e.detail}</p>)}
       </section>}
       <section className="mt-3 rounded-xl border border-white/10 bg-[#121820] p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
