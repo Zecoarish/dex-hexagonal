@@ -50,6 +50,21 @@ export async function runCompetitionCycle(env:Env) {
   const vals=await Promise.all(batch.map(async(m:any)=>{try{const x=await info({type:"candleSnapshot",req:{coin:m.symbol,interval:"15m",startTime:now-40*15*60000,endTime:now}}) as any[]; return Array.isArray(x)&&x.length>30?x.slice(0,-1).map(v=>Number(v.c)):null;}catch{return null;}}));
   batch.forEach((m:any,j:number)=>{if(vals[j]?.length)closes.set(m.symbol,vals[j]!);});
  }
+ // Pull settled Binance USD-M funding events for symbols with open paper positions.
+ // Funding history returns actual settlement timestamps, rates and mark prices.
+ const fundingBySymbol=new Map<string,any[]>();
+ const openAll=await DB.prepare("SELECT DISTINCT symbol,MIN(opened_at) AS since FROM bot_comp_positions WHERE status='OPEN'").all();
+ for(const row of (openAll.results||[]) as any[]) {
+  try {
+   const url="https://fapi.binance.com/fapi/v1/fundingRate?symbol="+encodeURIComponent(row.symbol)+"&startTime="+Math.max(0,Number(row.since||now)-8*60*60*1000)+"&endTime="+now+"&limit=1000";
+   const r=await fetch(url,{signal:AbortSignal.timeout(7000)});
+   if(!r.ok) throw new Error("Binance funding HTTP "+r.status);
+   const events=await r.json() as any[];
+   fundingBySymbol.set(row.symbol,Array.isArray(events)?events:[]);
+  } catch(e) {
+   console.warn("Funding unavailable for "+row.symbol,e);
+  }
+ }
  let processed=0;
  for(const u of users.results as any[]) {
   const fee=Number(u.fee_rate)||FEE;
@@ -58,6 +73,20 @@ export async function runCompetitionCycle(env:Env) {
    const acct=await DB.prepare("SELECT balance FROM bot_comp_accounts WHERE email=? AND strategy=?").bind(u.email,strategy).first() as any;
    const openRows=await DB.prepare("SELECT * FROM bot_comp_positions WHERE email=? AND strategy=? AND status='OPEN'").bind(u.email,strategy).all();
    const opened=new Map((openRows.results||[]).map((p:any)=>[p.symbol,p]));
+   for(const p of (openRows.results||[]) as any[]) {
+    for(const ev of fundingBySymbol.get(p.symbol)||[]) {
+     const ft=Number(ev.fundingTime), rate=Number(ev.fundingRate), mark=Number(ev.markPrice);
+     if(!ft||ft<=Number(p.opened_at)||!Number.isFinite(rate)||!Number.isFinite(mark)||mark<=0) continue;
+     const signed=(p.side==="LONG"?-1:1)*Number(p.qty)*mark*rate;
+     const ins=await DB.prepare("INSERT OR IGNORE INTO bot_comp_funding(email,strategy,position_id,symbol,funding_time,amount,rate,mark_price) VALUES(?,?,?,?,?,?,?,?)").bind(u.email,strategy,p.id,p.symbol,ft,signed,rate,mark).run();
+     if(Number(ins.meta?.changes||0)>0) {
+      await DB.batch([
+       DB.prepare("UPDATE bot_comp_accounts SET balance=balance+?,net_pnl=net_pnl+? WHERE email=? AND strategy=?").bind(signed,signed,u.email,strategy),
+       DB.prepare("INSERT INTO bot_comp_events(email,strategy,event,symbol,detail,ts) VALUES(?,?,?,?,?,?)").bind(u.email,strategy,"FUNDING",p.symbol,"Rate "+(rate*100).toFixed(4)+"%; cashflow "+signed.toFixed(4),ft)
+      ]);
+     }
+    }
+   }
    for(const m of markets) {
     const c=closes.get(m.symbol); if(!c) continue;
     const sig=signalFor(strategy,c), p=opened.get(m.symbol) as any;
@@ -66,11 +95,13 @@ export async function runCompetitionCycle(env:Env) {
       const stopMove=p.side==="LONG"?(m.price-p.entry)/p.entry:(p.entry-m.price)/p.entry;
       if(crossed||stopMove<=-0.015) {
        const gross=p.side==="LONG"?(m.price-p.entry)*p.qty:(p.entry-m.price)*p.qty;
-       const exitFee=m.price*p.qty*fee, net=gross-exitFee-Number(p.entry_fee||0);
+       const exitFee=m.price*p.qty*fee;
+       const fund=await DB.prepare("SELECT COALESCE(SUM(amount),0) AS total FROM bot_comp_funding WHERE email=? AND strategy=? AND position_id=?").bind(u.email,strategy,p.id).first() as any;
+       const funding=Number(fund?.total||0), net=gross-exitFee-Number(p.entry_fee||0)+funding;
        await DB.batch([
         DB.prepare("UPDATE bot_comp_positions SET status='CLOSED',exit=?,exit_fee=?,gross=?,net=?,closed_at=? WHERE id=? AND status='OPEN'").bind(m.price,exitFee,gross,net,now,p.id),
         DB.prepare("UPDATE bot_comp_accounts SET balance=balance+?,gross_pnl=gross_pnl+?,fees=fees+?,net_pnl=net_pnl+? WHERE email=? AND strategy=?").bind(gross-exitFee,gross,exitFee,gross-exitFee,u.email,strategy),
-        DB.prepare("INSERT INTO bot_comp_events(email,strategy,event,symbol,detail,ts) VALUES(?,?,?,?,?,?)").bind(u.email,strategy,"CLOSE",m.symbol, "Gross "+gross.toFixed(4)+"; exit fee "+exitFee.toFixed(4)+"; net "+net.toFixed(4),now)
+        DB.prepare("INSERT INTO bot_comp_events(email,strategy,event,symbol,detail,ts) VALUES(?,?,?,?,?,?)").bind(u.email,strategy,"CLOSE",m.symbol, "Gross "+gross.toFixed(4)+"; exit fee "+exitFee.toFixed(4)+"; funding "+funding.toFixed(4)+"; net "+net.toFixed(4),now)
        ]);
        opened.delete(m.symbol);
       }
