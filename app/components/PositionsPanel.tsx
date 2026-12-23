@@ -1,8 +1,6 @@
 "use client";
 
 import React, { useState } from "react";
-import { Share2 } from "lucide-react";
-import ShareCard, { ShareData } from "./ShareCard";
 import { Position, Trade, decOf, fmt, pnlOf } from "../lib/trading";
 import type { Prices } from "../hooks/useLivePrices";
 
@@ -49,7 +47,7 @@ function PositionRow({ p, mark, onClose, onReverse, onEdit, onSelectPair, onShar
       <td className={cell}><span className="text-[#55D6A0]">{p.tp?fmt(p.tp,d):"—"}</span><span className="text-zinc-700 mx-1">/</span><span className="text-[#F08A9A]">{p.sl?fmt(p.sl,d):"—"}</span></td>
       <td className="px-3 py-3 border-t border-white/[0.05] whitespace-nowrap text-right">
         <button onClick={()=>setEditing(v=>!v)} className="rounded-md border border-white/10 px-2 py-1.5 text-[10px] text-zinc-300 hover:border-violet-400/40">TP/SL</button>
-        <button onClick={()=>onClose(p.id)} className="ml-1 rounded-md border border-white/10 px-2 py-1.5 text-[10px] text-zinc-300 hover:text-red-300">Close</button>
+        <button onClick={()=>onReverse(p.id)} className="ml-1 rounded-md border border-white/10 px-2 py-1.5 text-[10px] text-zinc-300">Reverse</button><button onClick={()=>onClose(p.id)} className="ml-1 rounded-md border border-white/10 px-2 py-1.5 text-[10px] text-zinc-300 hover:text-red-300">Close</button>
       </td>
     </tr>
     {editing&&<tr><td colSpan={9} className="border-t border-white/[0.05] bg-white/[0.02] p-3">
@@ -66,7 +64,6 @@ function PositionRow({ p, mark, onClose, onReverse, onEdit, onSelectPair, onShar
 
 export default function PositionsPanel({ positions, history, prices, balance, onClose, onReverse, onEdit, onSelectPair }: Props) {
   const [tab,setTab]=useState<"pos"|"hist">("pos");
-  const [share,setShare]=useState<ShareData|null>(null);
   return <div className="bg-[#100D19] border border-white/[0.06] rounded-xl p-3 sm:p-4">
     <div className="flex gap-5 border-b border-white/[0.06] mb-1">
       <button onClick={()=>setTab("pos")} className={`pb-2 text-[12px] font-medium border-b-2 -mb-px ${tab==="pos"?"border-violet-400 text-violet-200":"border-transparent text-zinc-500"}`}>Positions ({positions.length})</button>
@@ -75,9 +72,8 @@ export default function PositionsPanel({ positions, history, prices, balance, on
     {tab==="pos" ? positions.length ? <div className="overflow-x-auto [scrollbar-width:thin]">
       <table className="w-full min-w-[900px] border-collapse">
         <thead><tr><th className={head+" !text-left"}>Market</th><th className={head}>Margin</th><th className={head}>Size</th><th className={head}>Value</th><th className={head}>Entry Price</th><th className={head}>Mark Price</th><th className={head}>Est. PnL / ROI</th><th className={head}>TP / SL</th><th className={head}>Actions</th></tr></thead>
-        <tbody>{positions.map(p=><PositionRow key={p.id} p={p} mark={prices[p.pair]?.price??null} onClose={onClose} onReverse={onReverse} onEdit={onEdit} onSelectPair={onSelectPair} onShare={setShare}/>)}</tbody>
+        <tbody>{positions.map(p=><PositionRow key={p.id} p={p} mark={prices[p.pair]?.price??null} onClose={onClose} onReverse={onReverse} onEdit={onEdit} onSelectPair={onSelectPair}/>)}</tbody>
       </table>
     </div> : <p className="py-8 text-center text-[12px] text-zinc-500">No open positions yet.</p> : history.length ? <div className="overflow-x-auto"><table className="w-full min-w-[520px]"><thead><tr><th className={head+" !text-left"}>Market</th><th className={head}>Side</th><th className={head}>Entry → Exit</th><th className={head}>Realized PnL</th><th className={head}>Reason</th></tr></thead><tbody>{history.map(h=><tr key={h.id}><td className={cell+" !text-left !font-semibold"}>{h.pair}/USD</td><td className={cell+(h.side==="LONG"?" "+G:" "+R)}>{h.side}</td><td className={cell}>{fmt(h.entry,decOf(h.pair))} → {fmt(h.exit,decOf(h.pair))}</td><td className={cell+(h.pnl>=0?" "+G:" "+R)}>{h.pnl>=0?"+":""}${fmt(h.pnl)}</td><td className={cell}>{h.reason}</td></tr>)}</tbody></table></div> : <p className="py-8 text-center text-[12px] text-zinc-500">No trade history yet.</p>}
-    {share&&<ShareCard data={share} onClose={()=>setShare(null)}/>}
   </div>;
 }
