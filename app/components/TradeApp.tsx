@@ -38,7 +38,7 @@ export default function TradeApp() {
 
   return (
     <main className="p-3 max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-3 gap-3">
-      <section className="lg:col-span-2 bg-[#0c0d0f] border border-white/[0.06] rounded-xl p-4">
+      <section className="lg:col-span-2 bg-[#100D19] border border-white/[0.06] rounded-xl p-4">
         <div className="mb-2">
           <input
             value={pairSearch}
@@ -57,7 +57,7 @@ export default function TradeApp() {
                 onClick={() => setSel(p.name)}
                 className={`shrink-0 px-3 py-1.5 rounded-lg border text-[12px] transition ${
                   sel === p.name
-                    ? "bg-white text-black border-white"
+                    ? "bg-violet-400 text-[#100D19] border-white"
                     : "border-white/[0.08] text-zinc-300 hover:border-white/20"
                 }`}
               >
@@ -142,7 +142,7 @@ export default function TradeApp() {
       </div>
 
       {toast && (
-        <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[200] bg-white text-black text-[12px] font-medium px-4 py-2.5 rounded-lg shadow-lg">
+        <div className="fixed bottom-5 left-1/2 -translate-x-1/2 z-[200] bg-violet-400 text-[#100D19] text-[12px] font-medium px-4 py-2.5 rounded-lg shadow-lg">
           {toast}
         </div>
       )}
