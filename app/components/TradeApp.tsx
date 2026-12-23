@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import TradingViewWidget from "./TradingViewWidget";
 import OrderPanel from "./OrderPanel";
+import TokenIcon from "./TokenIcon";
 import AccountTabs from "./AccountTabs";
 import { useTrading } from "../context/TradingContext";
 import { PAIRS, fmt } from "../lib/trading";
@@ -49,7 +50,7 @@ export default function TradeApp() {
             className="w-full flex items-center justify-between rounded-xl border border-white/[0.09] bg-[#0B0911] px-3.5 py-3 text-left hover:border-violet-400/40 transition"
           >
             <div className="flex items-center gap-3 min-w-0">
-              <div className="h-9 w-9 shrink-0 rounded-full bg-violet-400/15 text-violet-200 grid place-items-center text-[11px] font-bold">{pair.name.slice(0,3)}</div>
+              <TokenIcon symbol={pair.name} size={38}/>
               <div className="min-w-0">
                 <div className="flex items-center gap-2"><span className="text-[14px] font-semibold text-zinc-100">{pair.name}/USD</span><span className="text-[9px] rounded bg-white/[0.06] px-1.5 py-0.5 text-zinc-400">PERP</span></div>
                 <span className="text-[10px] text-zinc-500">Select market</span>
@@ -71,7 +72,7 @@ export default function TradeApp() {
                   const t = prices[p.name];
                   const change = t ? ((t.price - t.open) / t.open) * 100 : null;
                   return <button key={p.name} type="button" onClick={() => { setSel(p.name); setPairMenuOpen(false); setPairSearch(""); }} className={`w-full flex items-center justify-between rounded-lg px-3 py-3 text-left transition ${sel === p.name ? "bg-violet-400/12 border border-violet-400/20" : "border border-transparent hover:bg-white/[0.04]"}`}>
-                    <div className="flex items-center gap-3"><div className="h-8 w-8 rounded-full bg-white/[0.05] grid place-items-center text-[9px] font-bold text-zinc-300">{p.name.slice(0,3)}</div><div><div className="text-[12px] font-semibold text-zinc-100">{p.name}/USD</div><div className="text-[9px] text-zinc-500">Perpetual</div></div></div>
+                    <div className="flex items-center gap-3"><TokenIcon symbol={p.name} size={34}/><div><div className="text-[12px] font-semibold text-zinc-100">{p.name}/USD</div><div className="text-[9px] text-zinc-500">Perpetual</div></div></div>
                     <div className="text-right"><div className="text-[11px] font-mono text-zinc-200">{t ? fmt(t.price,p.decimals) : "—"}</div><div className={`text-[10px] font-mono ${change === null ? "text-zinc-500" : change >= 0 ? G : R}`}>{change === null ? "—" : `${change >= 0 ? "+" : ""}${change.toFixed(2)}%`}</div></div>
                   </button>;
                 })}
