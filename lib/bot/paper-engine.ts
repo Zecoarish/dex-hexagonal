@@ -1,5 +1,5 @@
 type Env = { DB: any };
-const BASE = "https://demo-fapi.binance.com";
+const HL_INFO = "https://api.hyperliquid.xyz/info";
 const MAX_OPEN = 5;
 const RISK_FRACTION = 0.005;
 const MAX_NOTIONAL_FRACTION = 0.10;
@@ -8,12 +8,14 @@ const TARGET_FRACTION = 0.03;
 const TOP_MARKETS = 40;
 const LOCK_MS = 12 * 60 * 1000;
 
-async function json(url: string) {
-  const res = await fetch(url, {
-    headers: { Accept: "application/json" },
+async function hlInfo(body: Record<string, unknown>) {
+  const res = await fetch(HL_INFO, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify(body),
     signal: AbortSignal.timeout(8_000),
   });
-  if (!res.ok) throw new Error(`Binance Demo HTTP ${res.status}`);
+  if (!res.ok) throw new Error(`Hyperliquid info API HTTP ${res.status}`);
   return res.json();
 }
 function ema(values: number[], period: number) {
@@ -50,10 +52,14 @@ async function ensureSchema(DB: any) {
 
 async function fetchCandles(symbol: string) {
   try {
-    const candles = await json(`${BASE}/fapi/v1/klines?symbol=${encodeURIComponent(symbol)}&interval=15m&limit=50`) as any[];
+    const endTime = Date.now();
+    const candles = await hlInfo({
+      type: "candleSnapshot",
+      req: { coin: symbol, interval: "15m", startTime: endTime - 52 * 15 * 60 * 1000, endTime },
+    }) as any[];
     if (!Array.isArray(candles) || candles.length < 31) return null;
     // Exclude the still-forming candle so signals only use closed 15m candles.
-    const closes = candles.slice(0, -1).map((c: any[]) => Number(c[4]));
+    const closes = candles.slice(0, -1).map((c: any) => Number(c.c));
     if (closes.length < 30 || closes.some((v: number) => !Number.isFinite(v) || v <= 0)) return null;
     return closes;
   } catch {
@@ -85,19 +91,23 @@ export async function runPaperCycle(env: Env) {
     const users = (enabled.results || []) as { email: string }[];
     if (!users.length) return { users: 0, processed: 0 };
 
-    const [info, tickers] = await Promise.all([
-      json(`${BASE}/fapi/v1/exchangeInfo`) as Promise<any>,
-      json(`${BASE}/fapi/v1/ticker/24hr`) as Promise<any[]>,
-    ]);
-    const eligible = new Set((info.symbols || [])
-      .filter((s: any) => s.status === "TRADING" && s.quoteAsset === "USDT" && s.contractType === "PERPETUAL")
-      .map((s: any) => s.symbol));
-    const markets = tickers
-      .filter((t: any) => eligible.has(t.symbol) && Number(t.lastPrice) > 0)
-      .sort((a: any, b: any) => Number(b.quoteVolume) - Number(a.quoteVolume))
+    const payload = await hlInfo({ type: "metaAndAssetCtxs" }) as [any, any[]];
+    const universe = payload?.[0]?.universe;
+    const contexts = payload?.[1];
+    if (!Array.isArray(universe) || !Array.isArray(contexts) || universe.length !== contexts.length) {
+      throw new Error("Unexpected Hyperliquid market-data format");
+    }
+    const markets = universe
+      .map((asset: any, index: number) => ({
+        symbol: String(asset.name || ""),
+        lastPrice: Number(contexts[index]?.markPx || contexts[index]?.midPx || contexts[index]?.oraclePx),
+        quoteVolume: Number(contexts[index]?.dayNtlVlm || 0),
+      }))
+      .filter((ticker: any) => ticker.symbol && Number.isFinite(ticker.lastPrice) && ticker.lastPrice > 0)
+      .sort((a: any, b: any) => b.quoteVolume - a.quoteVolume)
       .slice(0, TOP_MARKETS);
 
-    // Fetch each market's candles once per cycle, not once per user.
+    // Fetch each market's 15m candles once per cycle, not once per user.
     const candlesBySymbol = new Map<string, number[]>();
     for (let i = 0; i < markets.length; i += 5) {
       const batch = markets.slice(i, i + 5);
@@ -149,7 +159,7 @@ export async function runPaperCycle(env: Env) {
                 DB.prepare("UPDATE bot_paper_accounts SET balance = balance + ?, realized_pnl = realized_pnl + ?, updated_at = CURRENT_TIMESTAMP WHERE email = ?").bind(pnl, pnl, user.email),
                 DB.prepare("INSERT INTO bot_paper_events (email, event, symbol, detail) VALUES (?, ?, ?, ?)").bind(
                   user.email, hitStop ? "STOP_LOSS" : "TAKE_PROFIT", symbol,
-                  `Closed at ${price}; PnL ${pnl.toFixed(4)} USDT`
+                  `Closed at ${price}; PnL ${pnl.toFixed(4)} USDC`
                 ),
               ]);
               openBySymbol.delete(symbol);
@@ -178,7 +188,7 @@ export async function runPaperCycle(env: Env) {
           DB.prepare("INSERT INTO bot_paper_positions (id, email, symbol, side, qty, entry_price, stop_price, take_price, opened_at, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'OPEN')")
             .bind(id, user.email, symbol, side, qty, price, stop, target, new Date().toISOString()),
           DB.prepare("INSERT INTO bot_paper_events (email, event, symbol, detail) VALUES (?, 'OPEN', ?, ?)")
-            .bind(user.email, symbol, `${side} paper position; entry ${price}; stop ${stop}; target ${target}; qty ${qty}`),
+            .bind(id, user.email, symbol, `${side} paper position; entry ${price}; stop ${stop}; target ${target}; qty ${qty}`),
         ]);
         openBySymbol.set(symbol, { id });
         processed++;
