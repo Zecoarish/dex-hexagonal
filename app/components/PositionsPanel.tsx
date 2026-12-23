@@ -25,7 +25,7 @@ const cell = "px-3 py-3 text-[11px] font-mono tabular-nums text-zinc-200 whitesp
 
 function PositionRow({ p, mark, onClose, onReverse, onEdit, onSelectPair, onShare }: {
   p: Position; mark: number | null; onClose: (id:number)=>void; onReverse:(id:number)=>void;
-  onEdit:(id:number,tp:number|null,sl:number|null)=>string|null; onSelectPair:(pair:string)=>void; onShare:(d:ShareData)=>void; onShare:(d:ShareData)=>void;
+  onEdit:(id:number,tp:number|null,sl:number|null)=>string|null; onSelectPair:(pair:string)=>void; onShare:(d:ShareData)=>void;
 }) {
   const [editing,setEditing]=useState(false);
   const [tp,setTp]=useState(p.tp?String(p.tp):"");
