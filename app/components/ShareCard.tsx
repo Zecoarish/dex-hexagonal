@@ -276,8 +276,8 @@ function draw(canvas: HTMLCanvasElement, d: ShareData, showUsd: boolean, origin:
   drawHexGrid(ctx);
 
   // Character scene is artwork in the background on the right, never an emoji over the brand mark.
-  if(profit) drawProfitScene(ctx,505,210,555,560);
-  else drawLossScene(ctx,625,205,430,560);
+  if(profit) drawProfitScene(ctx,730,245,320,405);
+  else drawLossScene(ctx,730,245,320,405);
 
   // Fade the left half so all trading data stays legible over the artwork.
   const fade=ctx.createLinearGradient(360,0,820,0);
