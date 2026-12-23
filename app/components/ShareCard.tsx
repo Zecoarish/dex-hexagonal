@@ -121,6 +121,29 @@ function draw(canvas: HTMLCanvasElement, d: ShareData, showUsd: boolean, origin:
 
   drawHexGrid(ctx);
 
+  // playful PnL mascot scene: celebratory sports car on profit, crying frog on loss
+  ctx.save();
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  if (profit) {
+    ctx.font = '190px "Apple Color Emoji", "Segoe UI Emoji", sans-serif';
+    ctx.fillText("🐸", W / 2 - 145, 330);
+    ctx.font = '150px "Apple Color Emoji", "Segoe UI Emoji", sans-serif';
+    ctx.fillText("🏎️", W / 2 + 150, 350);
+    ctx.font = `800 28px ${FONT}`;
+    ctx.fillStyle = "#86efac";
+    ctx.fillText("PROFIT RIDE", W / 2, 470);
+  } else {
+    ctx.font = '220px "Apple Color Emoji", "Segoe UI Emoji", sans-serif';
+    ctx.fillText("🐸", W / 2, 330);
+    ctx.font = '92px "Apple Color Emoji", "Segoe UI Emoji", sans-serif';
+    ctx.fillText("😭", W / 2 + 135, 250);
+    ctx.font = `800 28px ${FONT}`;
+    ctx.fillStyle = "#fda4af";
+    ctx.fillText("DOWNTREND BLUES", W / 2, 470);
+  }
+  ctx.restore();
+
   // top-left: pair pill
   const pillY = 62;
   const pillH = 84;
