@@ -1,10 +1,20 @@
 type Env = { DB: any };
 const HL_INFO = "https://api.hyperliquid.xyz/info";
 const MAX_OPEN = 20;
-const LEVERAGE = 50; // paper-only leverage setting
-const RISK_FRACTION = 0.005;
-const MAX_NOTIONAL_FRACTION = 5.0; // per-position notional cap as a multiple of account equity
+const MAX_LEVERAGE = 50;
+const MAX_TOTAL_MARGIN_FRACTION = 0.08;
 const STOP_FRACTION = 0.015;
+function adaptiveRisk(fast: number, slow: number, priorFast: number, atr: number) {
+  const safeAtr = Math.max(atr, Math.abs(fast) * 0.0005);
+  const separation = Math.abs(fast - slow) / safeAtr;
+  const momentum = Math.abs(fast - priorFast) / safeAtr;
+  const score = Math.min(100, separation * 28 + momentum * 45);
+  if (score >= 65) return { score, leverage: MAX_LEVERAGE, marginFraction: 0.015, riskFraction: 0.004 };
+  if (score >= 45) return { score, leverage: 30, marginFraction: 0.01, riskFraction: 0.003 };
+  if (score >= 28) return { score, leverage: 15, marginFraction: 0.006, riskFraction: 0.002 };
+  if (score >= 16) return { score, leverage: 5, marginFraction: 0.003, riskFraction: 0.001 };
+  return { score, leverage: 0, marginFraction: 0, riskFraction: 0 };
+}
 const TRAILING_ATR_MULTIPLIER = 1.5;
 const TRAIL_ACTIVATION_ATR = 1.5;
 const TOP_MARKETS = 100;
@@ -55,6 +65,9 @@ async function ensureSchema(DB: any) {
       realized_pnl REAL NOT NULL
     )`),
   ]);
+  for (const column of ['leverage REAL NOT NULL DEFAULT 50', 'margin REAL NOT NULL DEFAULT 0']) {
+    try { await DB.prepare('ALTER TABLE bot_paper_positions ADD COLUMN ' + column).run(); } catch { /* already exists */ }
+  }
 }
 
 async function fetchCandles(symbol: string) {
@@ -198,26 +211,32 @@ export async function runPaperCycle(env: Env) {
           continue;
         }
         if ((!crossedUp && !crossedDown) || openBySymbol.size >= MAX_OPEN) continue;
-
         const side = crossedUp ? "LONG" : "SHORT";
         const balance = Number(account.balance);
-        // Allocate 0.5% equity as isolated paper margin and apply the configured leverage.
-        // With a 1.5% price stop, the planned loss is about 0.375% of equity per position.
-        const marginAllocation = balance * RISK_FRACTION;
-        const leveragedNotional = marginAllocation * LEVERAGE;
-        const qtyByLeverage = leveragedNotional / price;
-        const qtyByCap = (balance * MAX_NOTIONAL_FRACTION) / price;
-        const qty = Math.min(qtyByLeverage, qtyByCap);
+        const risk = adaptiveRisk(fast, slow, priorFast, atr);
+        if (risk.leverage <= 0) {
+          await DB.prepare("INSERT INTO bot_paper_events (email, event, symbol, detail) VALUES (?, 'SKIP_WEAK_SETUP', ?, ?)")
+            .bind(user.email, symbol, "Setup score " + risk.score.toFixed(1) + "/100; no entry").run();
+          continue;
+        }
+        const marginRow = await DB.prepare("SELECT COALESCE(SUM(margin), 0) AS used_margin FROM bot_paper_positions WHERE email = ? AND status = 'OPEN'")
+          .bind(user.email).first() as { used_margin: number } | null;
+        const usedMargin = Number(marginRow?.used_margin || 0);
+        const marginCap = Math.max(0, balance * MAX_TOTAL_MARGIN_FRACTION - usedMargin);
+        const marginAllocation = Math.min(balance * risk.marginFraction, marginCap);
+        if (marginAllocation <= 0) continue;
+        const notional = Math.min(marginAllocation * risk.leverage, (balance * risk.riskFraction) / STOP_FRACTION, balance * 5);
+        const actualMargin = notional / risk.leverage;
+        const qty = notional / price;
         if (!(qty > 0) || !Number.isFinite(qty)) continue;
-
         const stop = side === "LONG" ? price * (1 - STOP_FRACTION) : price * (1 + STOP_FRACTION);
-        const target = 0; // no fixed take-profit; exits are momentum/trailing-stop based
+        const target = 0;
         const id = uid();
         await DB.batch([
-          DB.prepare("INSERT INTO bot_paper_positions (id, email, symbol, side, qty, entry_price, stop_price, take_price, opened_at, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'OPEN')")
-            .bind(id, user.email, symbol, side, qty, price, stop, target, new Date().toISOString()),
+          DB.prepare("INSERT INTO bot_paper_positions (id, email, symbol, side, qty, entry_price, stop_price, take_price, opened_at, status, leverage, margin) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'OPEN', ?, ?)")
+            .bind(id, user.email, symbol, side, qty, price, stop, target, new Date().toISOString(), risk.leverage, actualMargin),
           DB.prepare("INSERT INTO bot_paper_events (email, event, symbol, detail) VALUES (?, 'OPEN', ?, ?)")
-            .bind(user.email, symbol, `${side} paper position; ${LEVERAGE}x simulated leverage; entry ${price}; initial stop ${stop}; dynamic TP; qty ${qty}`),
+            .bind(user.email, symbol, side + " paper position; adaptive " + risk.leverage + "x leverage; margin $" + actualMargin.toFixed(2) + "; score " + risk.score.toFixed(1) + "/100; stop-risk budget $" + (balance*risk.riskFraction).toFixed(2) + "; entry " + price + "; initial stop " + stop + "; dynamic TP; qty " + qty),
         ]);
         openBySymbol.set(symbol, { id });
         processed++;
