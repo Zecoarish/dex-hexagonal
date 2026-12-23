@@ -17,7 +17,7 @@ type Market = {
   change24h: number;
   quoteVolume24h: number;
 };
-type MarketData = {
+type PaperData = { capital:number; settings:{enabled:number;mode:string}; account:{balance:number;realized_pnl:number}|null; positions:Array<{id:string;symbol:string;side:string;qty:number;entry_price:number;stop_price:number;take_price:number;opened_at:string}>; events:Array<{event:string;symbol:string|null;detail:string|null;created_at:string}>; };\ntype MarketData = {
   source: string;
   eligibleUsdtPerpetualCount: number;
   scannedAt: string;
@@ -33,13 +33,13 @@ const compact = (n: number) => n.toLocaleString("en-US", { notation: "compact", 
 
 export default function BotDashboard() {
   const [status, setStatus] = useState<Status | null>(null);
-  const [market, setMarket] = useState<MarketData | null>(null);
+  const [market, setMarket] = useState<MarketData | null>(null);\n  const [paper, setPaper] = useState<PaperData | null>(null);\n  const [paperBusy, setPaperBusy] = useState(false);\n  const [paperError, setPaperError] = useState("");
   const [error, setError] = useState("");
   const [marketError, setMarketError] = useState("");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
-  async function loadMarket() {
+  async function loadPaper() { const r=await fetch("/api/bot/paper",{cache:"no-store"}); const d=await r.json(); if(!r.ok) throw new Error(d.error||"Paper account unavailable"); setPaper(d as PaperData); }\n  async function paperAction(action:"start"|"stop"|"reset") { if(action==="reset"&&!window.confirm("Reset paper account to $10,000 and erase history?")) return; setPaperBusy(true); setPaperError(""); try { const r=await fetch("/api/bot/paper",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action})}); const d=await r.json(); if(!r.ok) throw new Error(d.error||"Action failed"); await loadPaper(); } catch(e){setPaperError(e instanceof Error?e.message:"Action failed");} finally{setPaperBusy(false);} }\n\n  async function loadMarket() {
     setRefreshing(true);
     setMarketError("");
     try {
@@ -123,6 +123,15 @@ export default function BotDashboard() {
         </>
       )}
 
+      {paper && <section className="mt-3 rounded-xl border border-white/10 bg-[#121820] p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="font-semibold">Paper trading · $10,000</h2><p className="mt-1 text-xs text-zinc-500">Virtual balance only — no Binance orders.</p></div><State ok={paper.settings.enabled===1}>{paper.settings.enabled===1?"Running":"Stopped"}</State></div>
+        <div className="mt-3 grid grid-cols-2 gap-3"><div className="rounded-lg bg-black/20 p-3"><p className="text-xs text-zinc-500">Cash balance</p><p className="font-mono text-xl">${(paper.account?.balance??10000).toFixed(2)}</p></div><div className="rounded-lg bg-black/20 p-3"><p className="text-xs text-zinc-500">Realized PnL</p><p className="font-mono text-xl">${(paper.account?.realized_pnl??0).toFixed(2)}</p></div></div>
+        <div className="mt-3 flex flex-wrap gap-2"><button disabled={paperBusy||paper.settings.enabled===1} onClick={()=>paperAction("start")} className="rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-black disabled:opacity-40">Start paper bot</button><button disabled={paperBusy||paper.settings.enabled!==1} onClick={()=>paperAction("stop")} className="rounded-lg border border-white/15 px-4 py-2 text-sm disabled:opacity-40">Stop bot</button><button disabled={paperBusy} onClick={()=>paperAction("reset")} className="rounded-lg border border-red-400/30 px-4 py-2 text-sm text-red-300 disabled:opacity-40">Reset $10k</button></div>
+        {paperError&&<p className="mt-2 text-sm text-red-300">{paperError}</p>}
+        <p className="mt-3 text-[11px] leading-5 text-zinc-500">Strategy: 15m EMA 9/21 crossover · max 5 positions · risk 0.5% per position · stop 1.5% · target 3%. Cron evaluates every 15 minutes once deployed.</p>
+        <h3 className="mt-4 text-sm font-semibold">Open positions ({paper.positions.length}/5)</h3>{paper.positions.length===0?<p className="mt-2 text-xs text-zinc-500">No open positions.</p>:<div className="mt-2 space-y-2">{paper.positions.map(p=><div key={p.id} className="rounded-lg bg-black/20 p-3 text-xs"><b>{p.symbol} · {p.side}</b><p className="mt-1 text-zinc-400">Entry {p.entry_price} · SL {p.stop_price} · TP {p.take_price}</p></div>)}</div>}
+        <h3 className="mt-4 text-sm font-semibold">Recent events</h3>{paper.events.slice(0,6).map((e,i)=><p key={i} className="mt-2 text-xs text-zinc-400">{e.event} {e.symbol||""} — {e.detail}</p>)}
+      </section>}
       <section className="mt-3 rounded-xl border border-white/10 bg-[#121820] p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
