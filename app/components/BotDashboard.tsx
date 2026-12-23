@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import type { ReactNode } from "react";
 
 type Status = {
   environment: string;
@@ -11,7 +12,7 @@ type Status = {
   notice: string;
 };
 
-function State({ ok, children }: { ok: boolean; children: React.ReactNode }) {
+function State({ ok, children }: { ok: boolean; children: ReactNode }) {
   return <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${ok ? "bg-emerald-400/10 text-emerald-300" : "bg-amber-400/10 text-amber-300"}`}>{children}</span>;
 }
 
