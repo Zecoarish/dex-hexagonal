@@ -191,7 +191,7 @@ export function TradingProvider({
     return () => clearTimeout(t);
   }, [acct.history, loaded]);
 
-  const used = acct.positions.reduce((s, p) => s + p.margin, 0);
+  const used = acct.positions.reduce((s, p) => s + p.margin, 0) + (acct.orders || []).reduce((s, o) => s + o.margin, 0);
   const upnl = acct.positions.reduce((s, p) => s + pnlOf(p, prices[p.pair]?.price ?? p.entry), 0);
   const equity = acct.balance + used + upnl;
 
