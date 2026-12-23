@@ -1,0 +1,86 @@
+"use client";
+
+import { useEffect, useState } from "react";
+
+type Status = {
+  environment: string;
+  executionEnabled: boolean;
+  automationDeployed: boolean;
+  settings: { enabled: number; mode: string; updated_at: string | null };
+  credentials: { futuresConfigured: boolean; spotConfigured: boolean };
+  notice: string;
+};
+
+function State({ ok, children }: { ok: boolean; children: React.ReactNode }) {
+  return <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${ok ? "bg-emerald-400/10 text-emerald-300" : "bg-amber-400/10 text-amber-300"}`}>{children}</span>;
+}
+
+export default function BotDashboard() {
+  const [status, setStatus] = useState<Status | null>(null);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let alive = true;
+    fetch("/api/bot/status", { cache: "no-store" })
+      .then(async (res) => {
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Could not load bot status");
+        return data as Status;
+      })
+      .then((data) => { if (alive) setStatus(data); })
+      .catch((err) => { if (alive) setError(err instanceof Error ? err.message : "Request failed"); })
+      .finally(() => { if (alive) setLoading(false); });
+    return () => { alive = false; };
+  }, []);
+
+  return (
+    <main className="mx-auto max-w-5xl p-4 text-white">
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="text-xs uppercase tracking-[0.2em] text-zinc-500">Hexagonal / Automation</p>
+          <h1 className="mt-1 text-2xl font-bold">Bot Trading</h1>
+          <p className="mt-1 text-sm text-zinc-400">Binance Demo · Separate from your Hexagonal DEX balance</p>
+        </div>
+        <State ok={true}>DEMO ONLY</State>
+      </div>
+
+      {loading && <div className="rounded-xl border border-white/10 bg-[#121820] p-5 text-sm text-zinc-400">Checking secure configuration…</div>}
+      {error && <div className="rounded-xl border border-red-500/20 bg-red-500/5 p-4 text-sm text-red-300">{error}</div>}
+
+      {status && (
+        <>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <section className="rounded-xl border border-white/10 bg-[#121820] p-4">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-semibold">Futures Demo API</h2>
+                <State ok={status.credentials.futuresConfigured}>{status.credentials.futuresConfigured ? "Configured" : "Missing"}</State>
+              </div>
+              <p className="mt-2 text-xs text-zinc-500">API credentials are checked server-side. Values are never sent to this page.</p>
+            </section>
+            <section className="rounded-xl border border-white/10 bg-[#121820] p-4">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-semibold">Spot Demo API</h2>
+                <State ok={status.credentials.spotConfigured}>{status.credentials.spotConfigured ? "Configured" : "Missing"}</State>
+              </div>
+              <p className="mt-2 text-xs text-zinc-500">Spot is optional for the first Futures-focused test.</p>
+            </section>
+          </div>
+
+          <section className="mt-3 rounded-xl border border-white/10 bg-[#121820] p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-semibold">Execution engine</h2>
+              <State ok={false}>Not active</State>
+            </div>
+            <div className="mt-4 grid gap-3 sm:grid-cols-3">
+              <div className="rounded-lg bg-black/20 p-3"><p className="text-xs text-zinc-500">Virtual capital</p><p className="mt-1 font-mono text-xl">$10,000</p></div>
+              <div className="rounded-lg bg-black/20 p-3"><p className="text-xs text-zinc-500">Execution</p><p className="mt-1 text-sm font-semibold">Disabled</p></div>
+              <div className="rounded-lg bg-black/20 p-3"><p className="text-xs text-zinc-500">Automation</p><p className="mt-1 text-sm font-semibold">Not deployed</p></div>
+            </div>
+            <p className="mt-4 rounded-lg border border-amber-400/20 bg-amber-400/5 p-3 text-xs leading-5 text-amber-200">{status.notice} Next step is market-data validation and paper-trading tests before any Demo orders are enabled.</p>
+          </section>
+        </>
+      )}
+    </main>
+  );
+}
