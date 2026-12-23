@@ -3,7 +3,7 @@ const HL_INFO = "https://api.hyperliquid.xyz/info";
 const MAX_OPEN = 20;
 const LEVERAGE = 50; // paper-only leverage setting
 const RISK_FRACTION = 0.005;
-const MAX_NOTIONAL_FRACTION = 1.0;
+const MAX_NOTIONAL_FRACTION = 5.0; // per-position notional cap as a multiple of account equity
 const STOP_FRACTION = 0.015;
 const TRAILING_ATR_MULTIPLIER = 1.5;
 const TRAIL_ACTIVATION_ATR = 1.5;
@@ -196,10 +196,13 @@ export async function runPaperCycle(env: Env) {
 
         const side = crossedUp ? "LONG" : "SHORT";
         const balance = Number(account.balance);
-        const riskAmount = balance * RISK_FRACTION;
-        const qtyByRisk = riskAmount / (price * STOP_FRACTION);
+        // Allocate 0.5% equity as isolated paper margin and apply the configured leverage.
+        // With a 1.5% price stop, the planned loss is about 0.375% of equity per position.
+        const marginAllocation = balance * RISK_FRACTION;
+        const leveragedNotional = marginAllocation * LEVERAGE;
+        const qtyByLeverage = leveragedNotional / price;
         const qtyByCap = (balance * MAX_NOTIONAL_FRACTION) / price;
-        const qty = Math.min(qtyByRisk, qtyByCap);
+        const qty = Math.min(qtyByLeverage, qtyByCap);
         if (!(qty > 0) || !Number.isFinite(qty)) continue;
 
         const stop = side === "LONG" ? price * (1 - STOP_FRACTION) : price * (1 + STOP_FRACTION);
