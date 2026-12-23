@@ -67,8 +67,13 @@ export default function BotDashboard() {
         if (!res.ok) throw new Error(data.error || "Market data unavailable");
         return data as MarketData;
       }),
-    ]).then(([s, m]) => {
-      if (alive) { setStatus(s); setMarket(m); }
+      fetch("/api/bot/paper", { cache: "no-store" }).then(async (res) => {
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "Paper account unavailable");
+        return data as PaperData;
+      }),
+    ]).then(([s, m, p]) => {
+      if (alive) { setStatus(s); setMarket(m); setPaper(p); }
     }).catch((err) => {
       if (alive) setError(err instanceof Error ? err.message : "Request failed");
     }).finally(() => { if (alive) setLoading(false); });
