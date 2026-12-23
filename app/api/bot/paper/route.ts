@@ -42,7 +42,7 @@ async function schema(DB: any) {
     DB.prepare(`CREATE TABLE IF NOT EXISTS bot_paper_events (
       id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT NOT NULL,
       event TEXT NOT NULL, symbol TEXT, detail TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
-    )`)
+    )`),
     DB.prepare(`CREATE TABLE IF NOT EXISTS bot_paper_equity (
       id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT NOT NULL,
       ts INTEGER NOT NULL, balance REAL NOT NULL, equity REAL NOT NULL,
@@ -89,14 +89,17 @@ export async function POST(req: NextRequest) {
         DB.prepare("UPDATE bot_settings SET enabled = 0, mode = 'paper', updated_at = CURRENT_TIMESTAMP WHERE email = ?").bind(email),
         DB.prepare("DELETE FROM bot_paper_positions WHERE email = ?").bind(email),
         DB.prepare("DELETE FROM bot_paper_events WHERE email = ?").bind(email),
+        DB.prepare("DELETE FROM bot_paper_equity WHERE email = ?").bind(email),
         DB.prepare("INSERT INTO bot_paper_accounts (email, balance, realized_pnl) VALUES (?, ?, 0) ON CONFLICT(email) DO UPDATE SET balance = excluded.balance, realized_pnl = 0, updated_at = CURRENT_TIMESTAMP").bind(email, START_BALANCE),
-        DB.prepare("INSERT INTO bot_paper_events (email, event, detail) VALUES (?, 'RESET', 'Paper account reset to $10,000')").bind(email)
+        DB.prepare("INSERT INTO bot_paper_events (email, event, detail) VALUES (?, 'RESET', 'Paper account reset to $10,000')").bind(email),
+        DB.prepare("INSERT INTO bot_paper_equity (email, ts, balance, equity, realized_pnl) VALUES (?, ?, ?, ?, 0)").bind(email, Date.now(), START_BALANCE, START_BALANCE)
       ]);
     } else {
       const enabled = body.action === "start" ? 1 : 0;
       await DB.batch([
         DB.prepare("INSERT INTO bot_settings (email, enabled, mode) VALUES (?, ?, 'paper') ON CONFLICT(email) DO UPDATE SET enabled = excluded.enabled, mode = 'paper', updated_at = CURRENT_TIMESTAMP").bind(email, enabled),
-        DB.prepare("INSERT INTO bot_paper_events (email, event, detail) VALUES (?, ?, ?)").bind(email, enabled ? "START" : "STOP", enabled ? "Paper strategy enabled; scheduler evaluates signals every 15 minutes." : "Paper strategy stopped.")
+        DB.prepare("INSERT INTO bot_paper_events (email, event, detail) VALUES (?, ?, ?)").bind(email, enabled ? "START" : "STOP", enabled ? "Paper strategy enabled; scheduler evaluates signals every 15 minutes." : "Paper strategy stopped."),
+        ...(enabled ? [DB.prepare("INSERT INTO bot_paper_equity (email, ts, balance, equity, realized_pnl) SELECT email, ?, balance, balance, realized_pnl FROM bot_paper_accounts WHERE email = ?").bind(Date.now(), email)] : [])
       ]);
     }
     return json({ success: true, action: body.action, execution: "PAPER_ONLY" });
