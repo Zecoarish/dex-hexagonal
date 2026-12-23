@@ -33,11 +33,17 @@ export async function GET(req:NextRequest){
   const [settings,accounts,positions,history,funding]=await Promise.all([
    DB.prepare("SELECT enabled,started_at,ends_at,fee_rate FROM bot_comp_settings WHERE email=?").bind(email).first(),
    DB.prepare("SELECT strategy,balance,gross_pnl,fees,net_pnl FROM bot_comp_accounts WHERE email=?").bind(email).all(),
-   DB.prepare("SELECT id,strategy,symbol,side,qty,entry,margin,leverage,entry_fee,opened_at FROM bot_comp_positions WHERE email=? AND status='OPEN' ORDER BY opened_at DESC").bind(email).all(),
-   DB.prepare("SELECT strategy,COUNT(*) AS trades,SUM(CASE WHEN net>0 THEN 1 ELSE 0 END) AS wins,COALESCE(SUM(gross),0) AS gross,COALESCE(SUM(exit_fee),0) AS exit_fees,COALESCE(SUM(net),0) AS closed_net FROM bot_comp_positions WHERE email=? AND status='CLOSED' GROUP BY strategy").bind(email).all(),
+   DB.prepare("SELECT p.id,p.strategy,p.symbol,p.side,p.qty,p.entry,p.margin,p.leverage,p.entry_fee,p.opened_at,COALESCE((SELECT SUM(f.amount) FROM bot_comp_funding f WHERE f.position_id=p.id),0) AS funding FROM bot_comp_positions p WHERE p.email=? AND p.status='OPEN' ORDER BY p.opened_at DESC").bind(email).all(),
+   DB.prepare("SELECT id,strategy,symbol,side,qty,entry,exit,leverage,margin,entry_fee,exit_fee,gross,net,opened_at,closed_at FROM bot_comp_positions WHERE email=? AND status='CLOSED' ORDER BY closed_at DESC LIMIT 100").bind(email).all(),
    DB.prepare("SELECT strategy,COALESCE(SUM(amount),0) AS funding FROM bot_comp_funding WHERE email=? GROUP BY strategy").bind(email).all()
   ]);
-  return json({success:true,settings,accounts:accounts.results||[],positions:positions.results||[],history:history.results||[],funding:funding.results||[],strategies:["EMA_CROSS","BREAKOUT","TREND_PULLBACK"],capital:START,feeModel:{maker:0.0002,taker:FEE,assumption:"taker on entry and exit; no VIP/BNB discount; Binance settled funding events; slippage excluded"}});
+  let marks:Record<string,number>={};
+  try {
+   const mr=await fetch("https://api.hyperliquid.xyz/info",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type:"metaAndAssetCtxs"}),signal:AbortSignal.timeout(5000)});
+   if(mr.ok){const payload=await mr.json() as any;const universe=payload[0]?.universe||[],ctx=payload[1]||[];universe.forEach((x:any,i:number)=>{const p=Number(ctx[i]?.markPx||ctx[i]?.midPx);if(p>0)marks[x.name]=p;});}
+  } catch {}
+  const livePositions=(positions.results||[]).map((p:any)=>{const mark=marks[p.symbol]||Number(p.entry);const gross=(p.side==="LONG"?1:-1)*(mark-Number(p.entry))*Number(p.qty);const exitFee=mark*Number(p.qty)*FEE;const unrealizedNet=gross-exitFee-Number(p.entry_fee||0)+Number(p.funding||0);return {...p,mark_price:mark,unrealized_gross:gross,estimated_exit_fee:exitFee,unrealized_net:unrealizedNet};});
+  return json({success:true,settings,accounts:accounts.results||[],positions:livePositions,history:history.results||[],funding:funding.results||[],strategies:["EMA_CROSS","BREAKOUT","TREND_PULLBACK"],capital:START,feeModel:{maker:0.0002,taker:FEE,assumption:"taker on entry and exit; no VIP/BNB discount; Binance settled funding events; slippage excluded"}});
  }catch(e){console.error("COMPETITION GET",e);return json({error:"Unable to load strategy competition"},500);}
 }
 export async function POST(req:NextRequest){
