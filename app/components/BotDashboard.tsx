@@ -89,6 +89,24 @@ export default function BotDashboard() {
     return () => { alive = false; };
   }, []);
 
+  // Refresh Hyperliquid marks and paper positions every 5 seconds for live floating PnL.
+  useEffect(() => {
+    let alive = true;
+    const poll = async () => {
+      try {
+        const [mr, pr] = await Promise.all([
+          fetch("/api/bot/market", { cache: "no-store" }),
+          fetch("/api/bot/paper?range=" + encodeURIComponent(equityRange), { cache: "no-store" })
+        ]);
+        if (!mr.ok || !pr.ok) return;
+        const [md, pd] = await Promise.all([mr.json(), pr.json()]);
+        if (alive) { setMarket(md as MarketData); setPaper(pd as PaperData); }
+      } catch { /* retain last valid market marks during transient errors */ }
+    };
+    const timer = window.setInterval(poll, 5000);
+    return () => { alive = false; window.clearInterval(timer); };
+  }, [equityRange]);
+
   return (
     <main className="mx-auto max-w-5xl p-4 text-white">
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
@@ -120,7 +138,33 @@ export default function BotDashboard() {
 
       {paper && <section className="mt-3 rounded-xl border border-white/10 bg-[#121820] p-4">
         <div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="font-semibold">Paper trading · $10,000</h2><p className="mt-1 text-xs text-zinc-500">Virtual balance only — no live orders.</p></div><State ok={paper.settings.enabled===1}>{paper.settings.enabled===1?"Running":"Stopped"}</State></div>
-        <div className="mt-3 grid grid-cols-2 gap-3"><div className="rounded-lg bg-black/20 p-3"><p className="text-xs text-zinc-500">Cash balance</p><p className="font-mono text-xl">${(paper.account?.balance??10000).toFixed(2)}</p></div><div className="rounded-lg bg-black/20 p-3"><p className="text-xs text-zinc-500">Realized PnL</p><p className="font-mono text-xl">${(paper.account?.realized_pnl??0).toFixed(2)}</p></div></div>
+        {(() => {
+          const markBySymbol = new Map((market?.markets || []).map(m => [m.symbol, Number(m.price)]));
+          const markedPositions = paper.positions.map(p => {
+            const mark = markBySymbol.get(p.symbol);
+            const hasLiveMark = Number.isFinite(mark) && Number(mark) > 0;
+            const current = hasLiveMark ? Number(mark) : Number(p.entry_price);
+            const qty = Number(p.qty), entry = Number(p.entry_price);
+            const pnl = (p.side === "LONG" ? current - entry : entry - current) * qty;
+            const margin = entry * qty / 50;
+            return { ...p, mark: current, pnl, roi: margin > 0 ? pnl / margin * 100 : 0, hasLiveMark };
+          });
+          const unrealized = markedPositions.reduce((sum,p)=>sum+p.pnl,0);
+          const cash = Number(paper.account?.balance ?? 10000);
+          const equity = cash + unrealized;
+          return <>
+            <div className="mt-3 grid grid-cols-2 gap-3">
+              <div className="rounded-lg bg-black/20 p-3"><p className="text-xs text-zinc-500">Cash balance</p><p className="font-mono text-xl">${cash.toFixed(2)}</p><p className="mt-1 text-[10px] text-zinc-500">Updates after positions close</p></div>
+              <div className="rounded-lg bg-black/20 p-3"><p className="text-xs text-zinc-500">Account equity</p><p className="font-mono text-xl">${equity.toFixed(2)}</p><p className={`mt-1 text-[10px] ${unrealized>=0?"text-emerald-300":"text-red-300"}`}>Floating PnL ${unrealized>=0?"+":""}${unrealized.toFixed(2)}</p></div>
+            </div>
+            <div className="mt-2 rounded-lg bg-black/20 p-3"><div className="flex justify-between gap-2"><p className="text-xs text-zinc-500">Realized PnL</p><p className={`font-mono text-sm ${(paper.account?.realized_pnl??0)>=0?"text-emerald-300":"text-red-300"}`}>${(paper.account?.realized_pnl??0)>=0?"+":""}${Number(paper.account?.realized_pnl??0).toFixed(2)}</p></div></div>
+            <h3 className="mt-4 text-sm font-semibold">Open positions ({markedPositions.length}/20)</h3>
+            {markedPositions.length===0?<p className="mt-2 text-xs text-zinc-500">No open positions.</p>:<div className="mt-2 space-y-2">{markedPositions.map(p=><div key={p.id} className="rounded-lg bg-black/20 p-3 text-xs">
+              <div className="flex items-center justify-between gap-2"><b>{p.symbol} · {p.side}</b><b className={p.pnl>=0?"text-emerald-300":"text-red-300"}>{p.pnl>=0?"+":""}${p.pnl.toFixed(2)} ({p.roi>=0?"+":""}{p.roi.toFixed(2)}%)</b></div>
+              <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-zinc-400"><span>Entry: <b className="text-zinc-200">{money(Number(p.entry_price))}</b></span><span>Mark: <b className="text-zinc-200">{money(p.mark)}</b>{!p.hasLiveMark&&" · stale"}</span><span>Qty: <b className="text-zinc-200">{Number(p.qty).toLocaleString("en-US",{maximumFractionDigits:4})}</b></span><span>Notional: <b className="text-zinc-200">${(Number(p.qty)*p.mark).toFixed(2)}</b></span><span>Trailing SL: <b className="text-zinc-200">{money(Number(p.stop_price))}</b></span><span>Leverage: <b className="text-zinc-200">50x sim.</b></span></div>
+            </div>)}</div>}
+          </>;
+        })()}
         <div className="mt-4 rounded-xl border border-white/10 bg-black/20 p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div><h3 className="text-sm font-semibold">Profit &amp; equity curve</h3><p className="mt-1 text-[11px] text-zinc-500">Account equity includes unrealized PnL · paper trading only</p></div>
@@ -144,7 +188,7 @@ export default function BotDashboard() {
         <div className="mt-3 flex flex-wrap gap-2"><button disabled={paperBusy||paper.settings.enabled===1} onClick={()=>paperAction("start")} className="rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-black disabled:opacity-40">Start paper bot</button><button disabled={paperBusy||paper.settings.enabled!==1} onClick={()=>paperAction("stop")} className="rounded-lg border border-white/15 px-4 py-2 text-sm disabled:opacity-40">Stop bot</button><button disabled={paperBusy} onClick={()=>paperAction("reset")} className="rounded-lg border border-red-400/30 px-4 py-2 text-sm text-red-300 disabled:opacity-40">Reset $10k</button></div>
         {paperError&&<p className="mt-2 text-sm text-red-300">{paperError}</p>}
         <p className="mt-3 text-[11px] leading-5 text-zinc-500">AGGRESSIVE PAPER MODE: simulated 50x leverage · 15m EMA 9/21 crossover · scan top 100 markets by volume · max 20 open positions · 0.5% equity margin allocation per position at 50x (about 25% equity notional) · initial stop 1.5% (about 0.375% equity loss before fees/slippage). No fixed TP: hold while momentum persists, then exit on confirmed opposite EMA crossover or ATR-based trailing stop. Cron evaluates every 15 minutes once deployed.</p>
-        <h3 className="mt-4 text-sm font-semibold">Open positions ({paper.positions.length}/20)</h3>{paper.positions.length===0?<p className="mt-2 text-xs text-zinc-500">No open positions.</p>:<div className="mt-2 space-y-2">{paper.positions.map(p=><div key={p.id} className="rounded-lg bg-black/20 p-3 text-xs"><b>{p.symbol} · {p.side}</b><p className="mt-1 text-zinc-400">Entry {p.entry_price} · Trailing SL {p.stop_price} · TP Dynamic</p></div>)}</div>}
+
         <h3 className="mt-4 text-sm font-semibold">Recent events</h3>{paper.events.slice(0,6).map((e,i)=><p key={i} className="mt-2 text-xs text-zinc-400">{e.event} {e.symbol||""} — {e.detail}</p>)}
       </section>}
       <section className="mt-3 rounded-xl border border-white/10 bg-[#121820] p-4">
