@@ -269,6 +269,23 @@ function draw(canvas: HTMLCanvasElement, d: ShareData, showUsd: boolean, origin:
     ctx.stroke();
   }
 
+  // PnL mascot overlay
+  ctx.save();
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  if (profit) {
+    ctx.font = '150px "Apple Color Emoji", "Segoe UI Emoji", sans-serif';
+    ctx.fillText("🐸", W / 2 - 125, 340);
+    ctx.font = '125px "Apple Color Emoji", "Segoe UI Emoji", sans-serif';
+    ctx.fillText("🏎️", W / 2 + 145, 360);
+  } else {
+    ctx.font = '190px "Apple Color Emoji", "Segoe UI Emoji", sans-serif';
+    ctx.fillText("🐸", W / 2 - 25, 340);
+    ctx.font = '86px "Apple Color Emoji", "Segoe UI Emoji", sans-serif';
+    ctx.fillText("😭", W / 2 + 140, 245);
+  }
+  ctx.restore();
+
   // PnL pill
   const pnlAbs = Math.abs(d.pnl);
   const useUsd = showUsd || d.roe === null;
