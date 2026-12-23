@@ -339,7 +339,7 @@ function draw(canvas: HTMLCanvasElement, d: ShareData, showUsd: boolean, origin:
   ctx.fillStyle=bar;ctx.fillRect(65,footerY,950,3);
   ctx.font=`600 31px ${FONT}`;ctx.fillStyle="#e7e9f2";ctx.fillText("TRADE ON HEXAGONAL",72,970);
   ctx.font=`500 25px ${FONT}`;ctx.fillStyle="#9aa7bd";
-  const host=origin.replace(/^https?:\\/\\//,"");
+  const host=origin.replace("https://","").replace("http://","");
   ctx.fillText(host,72,1010);
   ctx.textAlign="right";ctx.font=`500 19px ${FONT}`;ctx.fillStyle="rgba(148,163,184,0.75)";
   ctx.fillText("PAPER TRADING  ·  HEXAGONAL DEX TESTNET",1010,1045);ctx.textAlign="left";
