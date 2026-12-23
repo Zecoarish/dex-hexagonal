@@ -25,6 +25,8 @@ function Metric({ label, value, accent = "" }: { label: string; value: string; a
 
 export default function OrderPanel({ pair, mark, balance, existing, onOpen }: Props) {
   const [side, setSide] = useState<Side>("LONG");
+  const [orderType, setOrderType] = useState<"MARKET" | "LIMIT">("MARKET");
+  const [limitPrice, setLimitPrice] = useState("");
   const [lev, setLev] = useState(10);
   const [margin, setMargin] = useState("100");
   const [marginMode, setMarginMode] = useState<MarginMode>("ISOLATED");
@@ -49,6 +51,8 @@ export default function OrderPanel({ pair, mark, balance, existing, onOpen }: Pr
 
   const submit = () => {
     const e = onOpen({
+      type: orderType,
+      limitPrice: orderType === "LIMIT" ? Number(limitPrice) : null,
       side,
       margin: m,
       lev: L,
@@ -99,8 +103,19 @@ export default function OrderPanel({ pair, mark, balance, existing, onOpen }: Pr
         <div>
           <div className="flex items-center justify-between mb-2">
             <span className="text-[11px] text-zinc-400 font-medium">Order type</span>
-            <span className="text-[11px] text-zinc-300 bg-white/[0.05] border border-white/[0.08] rounded px-2 py-1">Market</span>
           </div>
+          <div className="grid grid-cols-2 gap-1 rounded-md bg-[#0B0911] p-1 border border-white/[0.06] mb-3">
+            {(["MARKET", "LIMIT"] as const).map((t) => (
+              <button key={t} type="button" onClick={() => setOrderType(t)} className={`py-2 rounded text-[11px] font-semibold transition ${orderType === t ? "bg-violet-400/15 text-violet-200 border border-violet-400/30" : "text-zinc-500 hover:text-zinc-200"}`}>{t === "MARKET" ? "Market" : "Limit"}</button>
+            ))}
+          </div>
+          {orderType === "LIMIT" && (
+            <div className="mb-3">
+              <label className="block text-[10px] text-zinc-500 mb-1.5">Limit price</label>
+              <input type="number" inputMode="decimal" placeholder="Enter limit price" value={limitPrice} onChange={(e) => setLimitPrice(e.target.value)} className={field} />
+              <p className="text-[10px] text-zinc-600 mt-1">Order stays open until price reaches your limit or you cancel it.</p>
+            </div>
+          )}
           <div className="grid grid-cols-2 gap-1 rounded-md bg-[#0B0911] p-1 border border-white/[0.06]">
             <button type="button" onClick={() => { setSide("LONG"); setErr(""); }} className={`py-2.5 rounded text-[12px] font-semibold transition ${isLong ? "bg-[#123A2C] text-[#55D6A0] border border-[#23664B]" : "text-zinc-500 hover:text-zinc-200"}`}>
               Buy / Long
@@ -154,11 +169,11 @@ export default function OrderPanel({ pair, mark, balance, existing, onOpen }: Pr
         {blocked && existing && <p className="text-[11px] text-amber-300 bg-amber-400/[0.07] border border-amber-400/20 rounded-md p-2">You already hold {existing.side} {pair.name}. Close or reverse it from Positions first.</p>}
         {err && <p className="text-[11px] text-[#F08A9A] bg-red-400/[0.07] border border-red-400/20 rounded-md p-2">{err}</p>}
 
-        <button type="button" onClick={submit} disabled={!valid} className={`w-full min-h-[46px] rounded-md border font-semibold text-[13px] tracking-wide transition flex items-center justify-center gap-2 disabled:opacity-35 disabled:cursor-not-allowed ${isLong ? "bg-[#174B38] hover:bg-[#1B6046] border-[#286E51] text-[#70E0B1]" : "bg-[#4A202D] hover:bg-[#612637] border-[#793548] text-[#F3A0AD]"}`}>
-          <span>{existing && existing.side === side ? "Add to" : "Open"} {isLong ? "Long" : "Short"} {pair.name}</span>
+        <button type="button" onClick={submit} disabled={!valid || (orderType === "LIMIT" && !(Number(limitPrice) > 0))} className={`w-full min-h-[46px] rounded-md border font-semibold text-[13px] tracking-wide transition flex items-center justify-center gap-2 disabled:opacity-35 disabled:cursor-not-allowed ${isLong ? "bg-[#174B38] hover:bg-[#1B6046] border-[#286E51] text-[#70E0B1]" : "bg-[#4A202D] hover:bg-[#612637] border-[#793548] text-[#F3A0AD]"}`}>
+          <span>{orderType === "LIMIT" ? "Place Limit" : existing && existing.side === side ? "Add to" : "Open"} {isLong ? "Long" : "Short"} {pair.name}</span>
           <span aria-hidden="true" className="text-base leading-none">{isLong ? "↗" : "↘"}</span>
         </button>
-        <p className="text-center text-[9px] text-zinc-600">Paper execution · No real funds are used</p>
+        <p className="text-center text-[9px] text-zinc-600">{orderType === "LIMIT" ? "Limit order reserves margin until filled or cancelled." : "Paper execution · No real funds are used"}</p>
       </div>
     </aside>
   );
