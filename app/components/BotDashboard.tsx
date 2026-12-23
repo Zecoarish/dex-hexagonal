@@ -18,7 +18,7 @@ type Market = {
   quoteVolume24h: number;
 };
 type EquityPoint = { ts:number; balance:number; equity:number; realized_pnl:number };
-type PaperData = { capital:number; settings:{enabled:number;mode:string}; account:{balance:number;realized_pnl:number}|null; positions:Array<{id:string;symbol:string;side:string;qty:number;entry_price:number;stop_price:number;take_price:number;opened_at:string}>; events:Array<{event:string;symbol:string|null;detail:string|null;created_at:string}>; equityHistory:EquityPoint[]; range:string; };
+type PaperData = { capital:number; settings:{enabled:number;mode:string}; account:{balance:number;realized_pnl:number}|null; positions:Array<{id:string;symbol:string;side:string;qty:number;entry_price:number;stop_price:number;take_price:number;leverage:number;margin:number;opened_at:string}>; events:Array<{event:string;symbol:string|null;detail:string|null;created_at:string}>; equityHistory:EquityPoint[]; range:string; };
 type MarketData = {
   source: string;
   eligibleUsdtPerpetualCount: number;
@@ -146,7 +146,7 @@ export default function BotDashboard() {
             const current = hasLiveMark ? Number(mark) : Number(p.entry_price);
             const qty = Number(p.qty), entry = Number(p.entry_price);
             const pnl = (p.side === "LONG" ? current - entry : entry - current) * qty;
-            const margin = entry * qty / 50;
+            const margin = Number(p.margin) || (entry * qty / (Number(p.leverage) || 50));
             return { ...p, mark: current, pnl, roi: margin > 0 ? pnl / margin * 100 : 0, hasLiveMark };
           });
           const unrealized = markedPositions.reduce((sum,p)=>sum+p.pnl,0);
@@ -161,7 +161,7 @@ export default function BotDashboard() {
             <h3 className="mt-4 text-sm font-semibold">Open positions ({markedPositions.length}/20)</h3>
             {markedPositions.length===0?<p className="mt-2 text-xs text-zinc-500">No open positions.</p>:<div className="mt-2 space-y-2">{markedPositions.map(p=><div key={p.id} className="rounded-lg bg-black/20 p-3 text-xs">
               <div className="flex items-center justify-between gap-2"><b>{p.symbol} · {p.side}</b><b className={p.pnl>=0?"text-emerald-300":"text-red-300"}>{p.pnl>=0?"+":""}${p.pnl.toFixed(2)} ({p.roi>=0?"+":""}{p.roi.toFixed(2)}%)</b></div>
-              <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-zinc-400"><span>Entry: <b className="text-zinc-200">{money(Number(p.entry_price))}</b></span><span>Mark: <b className="text-zinc-200">{money(p.mark)}</b>{!p.hasLiveMark&&" · stale"}</span><span>Qty: <b className="text-zinc-200">{Number(p.qty).toLocaleString("en-US",{maximumFractionDigits:4})}</b></span><span>Notional: <b className="text-zinc-200">${(Number(p.qty)*p.mark).toFixed(2)}</b></span><span>Trailing SL: <b className="text-zinc-200">{money(Number(p.stop_price))}</b></span><span>Leverage: <b className="text-zinc-200">50x sim.</b></span></div>
+              <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-zinc-400"><span>Entry: <b className="text-zinc-200">{money(Number(p.entry_price))}</b></span><span>Mark: <b className="text-zinc-200">{money(p.mark)}</b>{!p.hasLiveMark&&" · stale"}</span><span>Qty: <b className="text-zinc-200">{Number(p.qty).toLocaleString("en-US",{maximumFractionDigits:4})}</b></span><span>Notional: <b className="text-zinc-200">${(Number(p.qty)*p.mark).toFixed(2)}</b></span><span>Trailing SL: <b className="text-zinc-200">{money(Number(p.stop_price))}</b></span><span>Margin: <b className="text-zinc-200">${money(margin)}</b></span><span>Leverage: <b className="text-zinc-200">{Number(p.leverage)||50}x sim.</b></span></div>
             </div>)}</div>}
           </>;
         })()}
@@ -187,7 +187,7 @@ export default function BotDashboard() {
         </div>
         <div className="mt-3 flex flex-wrap gap-2"><button disabled={paperBusy||paper.settings.enabled===1} onClick={()=>paperAction("start")} className="rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-black disabled:opacity-40">Start paper bot</button><button disabled={paperBusy||paper.settings.enabled!==1} onClick={()=>paperAction("stop")} className="rounded-lg border border-white/15 px-4 py-2 text-sm disabled:opacity-40">Stop bot</button><button disabled={paperBusy} onClick={()=>paperAction("reset")} className="rounded-lg border border-red-400/30 px-4 py-2 text-sm text-red-300 disabled:opacity-40">Reset $10k</button></div>
         {paperError&&<p className="mt-2 text-sm text-red-300">{paperError}</p>}
-        <p className="mt-3 text-[11px] leading-5 text-zinc-500">AGGRESSIVE PAPER MODE: simulated 50x leverage · 15m EMA 9/21 crossover · scan top 100 markets by volume · max 20 open positions · 0.5% equity margin allocation per position at 50x (about 25% equity notional) · initial stop 1.5% (about 0.375% equity loss before fees/slippage). No fixed TP: hold while momentum persists, then exit on confirmed opposite EMA crossover or ATR-based trailing stop. Cron evaluates every 15 minutes once deployed.</p>
+        <p className="mt-3 text-[11px] leading-5 text-zinc-500">ADAPTIVE PAPER MODE: simulated 1–50x leverage and dynamic margin per setup score · weak setups are skipped · total open margin capped at 8% of equity · max 20 open positions · 15m EMA 9/21 crossover · scan top 100 markets by volume · initial stop 1.5% (before fees/slippage). No fixed TP: hold while momentum persists, then exit on confirmed opposite EMA crossover or ATR-based trailing stop. Cron evaluates every 15 minutes once deployed.</p>
 
         <h3 className="mt-4 text-sm font-semibold">Recent events</h3>{paper.events.slice(0,6).map((e,i)=><p key={i} className="mt-2 text-xs text-zinc-400">{e.event} {e.symbol||""} — {e.detail}</p>)}
       </section>}
