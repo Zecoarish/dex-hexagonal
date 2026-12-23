@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import StrategyCompetition from "./StrategyCompetition";
 import type { ReactNode } from "react";
 
 type Status = {
@@ -120,6 +121,8 @@ export default function BotDashboard() {
 
       {loading && <div className="rounded-xl border border-white/10 bg-[#121820] p-5 text-sm text-zinc-400">Checking secure configuration and Hyperliquid market…</div>}
       {error && <div className="rounded-xl border border-red-500/20 bg-red-500/5 p-4 text-sm text-red-300">{error}</div>}
+
+      <StrategyCompetition />
 
       {status && (
         <section className="rounded-xl border border-white/10 bg-[#121820] p-4">
