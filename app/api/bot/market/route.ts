@@ -106,7 +106,7 @@ export async function GET(req: NextRequest) {
     }
 
     console.error("BOT MARKET ERROR", lastFailure);
-    return reply({ error: "Binance market data unavailable from Demo and fallback endpoints.", detail: lastFailure }, 502);
+    return reply({ error: `Binance market data unavailable. Diagnostic: ${lastFailure}`, detail: lastFailure }, 502);
   } catch (error) {
     console.error("BOT MARKET ERROR", error instanceof Error ? error.message : "unknown");
     return reply({ error: "Unable to load Binance market data." }, 500);
