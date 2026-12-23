@@ -12,6 +12,7 @@ import {
 import {
   Acct,
   OpenOrder,
+  PendingOrder,
   Position,
   START_BALANCE,
   Trade,
@@ -21,7 +22,7 @@ import {
 } from "../lib/trading";
 
 const LEGACY_KEY = "hexagonal_demo_v1";
-const EMPTY: Acct = { balance: START_BALANCE, positions: [], history: [] };
+const EMPTY: Acct = { balance: START_BALANCE, positions: [], history: [], orders: [] };
 
 export type { EquityPoint };
 
@@ -37,6 +38,7 @@ type Ctx = {
   toast: string;
   openPosition: (pair: string, mark: number | null, o: OpenOrder) => string | null;
   closePosition: (id: number) => void;
+  cancelOrder: (id: number) => void;
   reversePosition: (id: number) => void;
   editTpSl: (id: number, tp: number | null, sl: number | null) => string | null;
   resetDemo: () => void;
@@ -88,6 +90,7 @@ export function TradingProvider({
           if (!active) return;
           if (data.exists && data.account) {
             const saved = data.account as Acct;
+            saved.orders = Array.isArray(saved.orders) ? saved.orders : [];
             saved.positions = (saved.positions || []).map((p) => ({ marginMode: "ISOLATED", ...p }));
             setAcct(saved);
             const history = Array.isArray(data.equityHistory) ? data.equityHistory : [];
@@ -107,6 +110,7 @@ export function TradingProvider({
           }
         } else {
           if (localAcct) {
+            localAcct.orders = Array.isArray(localAcct.orders) ? localAcct.orders : [];
             localAcct.positions = (localAcct.positions || []).map((p) => ({ marginMode: "ISOLATED", ...p }));
             setAcct(localAcct); lastId.current = localAcct.history?.[0]?.id ?? null;
           }
@@ -114,6 +118,7 @@ export function TradingProvider({
         }
       } catch {
         if (localAcct) {
+          localAcct.orders = Array.isArray(localAcct.orders) ? localAcct.orders : [];
           localAcct.positions = (localAcct.positions || []).map((p) => ({ marginMode: "ISOLATED", ...p }));
           setAcct(localAcct); lastId.current = localAcct.history?.[0]?.id ?? null;
         }
@@ -144,7 +149,26 @@ export function TradingProvider({
     if (!loaded) return;
     setAcct((a) => {
       let next = a;
-      for (const p of a.positions) {
+      for (const order of a.orders || []) {
+        const tick = prices[order.pair];
+        if (!tick) continue;
+        const triggered = order.side === "LONG" ? tick.price <= order.limitPrice : tick.price >= order.limitPrice;
+        if (!triggered) continue;
+        const existing = next.positions.find((p) => p.pair === order.pair);
+        if (existing && existing.side !== order.side) continue;
+        const qty = (order.margin * order.lev) / order.limitPrice;
+        const entry = existing ? (existing.entry * existing.qty + order.limitPrice * qty) / (existing.qty + qty) : order.limitPrice;
+        const position: Position = existing ? {
+          ...existing, qty: existing.qty + qty, entry, margin: existing.margin + order.margin,
+          lev: ((existing.qty + qty) * entry) / (existing.margin + order.margin),
+          tp: order.tp ?? existing.tp, sl: order.sl ?? existing.sl, marginMode: order.marginMode,
+        } : {
+          id: order.id, pair: order.pair, side: order.side, entry, qty,
+          margin: order.margin, lev: order.lev, tp: order.tp, sl: order.sl, marginMode: order.marginMode,
+        };
+        next = { ...next, positions: existing ? next.positions.map((p) => p.id === existing.id ? position : p) : [position, ...next.positions], orders: next.orders.filter((x) => x.id !== order.id) };
+      }
+      for (const p of next.positions) {
         const t = prices[p.pair];
         if (!t) continue;
         const px = t.price;
@@ -210,6 +234,19 @@ export function TradingProvider({
     const cur = acct.positions.find((p) => p.pair === pair);
     if (cur && cur.side !== o.side) return `You already hold ${cur.side} ${pair}. Close or Reverse it first.`;
 
+    if (o.type === "LIMIT") {
+      if (!o.limitPrice || o.limitPrice <= 0) return "Enter a valid limit price.";
+      if (o.margin < 10) return "Minimum margin is $10.";
+      const pending: PendingOrder = {
+        id: Date.now(), pair, side: o.side, type: "LIMIT", limitPrice: o.limitPrice,
+        margin: o.margin, lev: o.lev, tp: o.tp, sl: o.sl, marginMode: o.marginMode, createdAt: Date.now(),
+      };
+      setAcct((a) => {
+        if (o.margin > a.balance) return a;
+        return { ...a, balance: a.balance - o.margin, orders: [pending, ...a.orders] };
+      });
+      return null;
+    }
     const add = (o.margin * o.lev) / mark;
     setAcct((a) => {
       const c = a.positions.find((p) => p.pair === pair);
@@ -249,6 +286,14 @@ export function TradingProvider({
       };
     });
     return null;
+  };
+
+  const cancelOrder = (id: number) => {
+    setAcct((a) => {
+      const order = a.orders.find((x) => x.id === id);
+      if (!order) return a;
+      return { ...a, balance: a.balance + order.margin, orders: a.orders.filter((x) => x.id !== id) };
+    });
   };
 
   const closePosition = (id: number) => {
@@ -319,6 +364,7 @@ export function TradingProvider({
         toast,
         openPosition,
         closePosition,
+        cancelOrder,
         reversePosition,
         editTpSl,
         resetDemo,
