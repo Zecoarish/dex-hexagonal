@@ -13,6 +13,7 @@ export type ShareData = {
   entry: number;
   mark: number;
   closed: boolean;
+  margin?: number;
 };
 
 const W = 1080;
