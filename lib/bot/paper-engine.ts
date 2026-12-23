@@ -1,11 +1,13 @@
 type Env = { DB: any };
 const HL_INFO = "https://api.hyperliquid.xyz/info";
-const MAX_OPEN = 5;
+const MAX_OPEN = 20;
+const LEVERAGE = 50; // paper-only leverage setting
 const RISK_FRACTION = 0.005;
-const MAX_NOTIONAL_FRACTION = 0.10;
+const MAX_NOTIONAL_FRACTION = 1.0;
 const STOP_FRACTION = 0.015;
-const TARGET_FRACTION = 0.03;
-const TOP_MARKETS = 40;
+const TRAILING_ATR_MULTIPLIER = 1.5;
+const TRAIL_ACTIVATION_ATR = 1.5;
+const TOP_MARKETS = 100;
 const LOCK_MS = 12 * 60 * 1000;
 
 async function hlInfo(body: Record<string, unknown>) {
@@ -142,15 +144,37 @@ export async function runPaperCycle(env: Env) {
         const slow = ema(closes.slice(-21), 21);
         const priorFast = ema(closes.slice(-21, -1), 9);
         const priorSlow = ema(closes.slice(-22, -1), 21);
+        const crossedUp = priorFast <= priorSlow && fast > slow;
+        const crossedDown = priorFast >= priorSlow && fast < slow;
         const current = openBySymbol.get(symbol) as any;
 
+        // Close-to-close ATR proxy; only closed 15m candles are used.
+        const changes = closes.slice(-15).slice(1).map((v, i) => Math.abs(v - closes.slice(-15)[i]));
+        const atr = changes.length ? changes.reduce((sum, v) => sum + v, 0) / changes.length : price * 0.01;
+
         if (current) {
-          const hitStop = current.side === "LONG" ? price <= current.stop_price : price >= current.stop_price;
-          const hitTarget = current.side === "LONG" ? price >= current.take_price : price <= current.take_price;
-          if (hitStop || hitTarget) {
-            const pnl = current.side === "LONG"
+          const isLong = current.side === "LONG";
+          const favorableMove = isLong ? price - current.entry_price : current.entry_price - price;
+          let stopPrice = Number(current.stop_price);
+          // Activate a volatility-adjusted trailing stop only after the trade has moved in profit.
+          if (favorableMove >= atr * TRAIL_ACTIVATION_ATR) {
+            const candidate = isLong
+              ? price - atr * TRAILING_ATR_MULTIPLIER
+              : price + atr * TRAILING_ATR_MULTIPLIER;
+            stopPrice = isLong ? Math.max(stopPrice, candidate) : Math.min(stopPrice, candidate);
+            if (stopPrice !== Number(current.stop_price)) {
+              await DB.prepare("UPDATE bot_paper_positions SET stop_price = ? WHERE id = ? AND status = 'OPEN'")
+                .bind(stopPrice, current.id).run();
+              current.stop_price = stopPrice;
+            }
+          }
+          const hitStop = isLong ? price <= stopPrice : price >= stopPrice;
+          const momentumExit = isLong ? crossedDown : crossedUp;
+          if (hitStop || momentumExit) {
+            const pnl = isLong
               ? (price - current.entry_price) * current.qty
               : (current.entry_price - price) * current.qty;
+            const reason = hitStop ? "TRAILING_STOP" : "MOMENTUM_EXIT";
             const closed = await DB.prepare(
               "UPDATE bot_paper_positions SET status = 'CLOSED', exit_price = ?, realized_pnl = ? WHERE id = ? AND status = 'OPEN'"
             ).bind(price, pnl, current.id).run();
@@ -158,8 +182,8 @@ export async function runPaperCycle(env: Env) {
               await DB.batch([
                 DB.prepare("UPDATE bot_paper_accounts SET balance = balance + ?, realized_pnl = realized_pnl + ?, updated_at = CURRENT_TIMESTAMP WHERE email = ?").bind(pnl, pnl, user.email),
                 DB.prepare("INSERT INTO bot_paper_events (email, event, symbol, detail) VALUES (?, ?, ?, ?)").bind(
-                  user.email, hitStop ? "STOP_LOSS" : "TAKE_PROFIT", symbol,
-                  `Closed at ${price}; PnL ${pnl.toFixed(4)} USDC`
+                  user.email, reason, symbol,
+                  `Closed at ${price}; PnL ${pnl.toFixed(4)} USDC; ${reason === "TRAILING_STOP" ? "volatility trailing stop" : "15m EMA momentum reversal"}`
                 ),
               ]);
               openBySymbol.delete(symbol);
@@ -168,9 +192,6 @@ export async function runPaperCycle(env: Env) {
           processed++;
           continue;
         }
-
-        const crossedUp = priorFast <= priorSlow && fast > slow;
-        const crossedDown = priorFast >= priorSlow && fast < slow;
         if ((!crossedUp && !crossedDown) || openBySymbol.size >= MAX_OPEN) continue;
 
         const side = crossedUp ? "LONG" : "SHORT";
@@ -182,13 +203,13 @@ export async function runPaperCycle(env: Env) {
         if (!(qty > 0) || !Number.isFinite(qty)) continue;
 
         const stop = side === "LONG" ? price * (1 - STOP_FRACTION) : price * (1 + STOP_FRACTION);
-        const target = side === "LONG" ? price * (1 + TARGET_FRACTION) : price * (1 - TARGET_FRACTION);
+        const target = 0; // no fixed take-profit; exits are momentum/trailing-stop based
         const id = uid();
         await DB.batch([
           DB.prepare("INSERT INTO bot_paper_positions (id, email, symbol, side, qty, entry_price, stop_price, take_price, opened_at, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'OPEN')")
             .bind(id, user.email, symbol, side, qty, price, stop, target, new Date().toISOString()),
           DB.prepare("INSERT INTO bot_paper_events (email, event, symbol, detail) VALUES (?, 'OPEN', ?, ?)")
-            .bind(user.email, symbol, `${side} paper position; entry ${price}; stop ${stop}; target ${target}; qty ${qty}`),
+            .bind(user.email, symbol, `${side} paper position; ${LEVERAGE}x simulated leverage; entry ${price}; initial stop ${stop}; dynamic TP; qty ${qty}`),
         ]);
         openBySymbol.set(symbol, { id });
         processed++;
