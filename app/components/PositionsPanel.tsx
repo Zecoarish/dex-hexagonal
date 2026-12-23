@@ -155,7 +155,7 @@ function PositionCard({
             />
           </div>
           {err && <p className="text-[11px] text-[#f87171]">{err}</p>}
-          <button onClick={save} className="w-full text-[12px] py-2 rounded-md bg-white text-black font-semibold">
+          <button onClick={save} className="w-full text-[12px] py-2 rounded-md bg-violet-400 text-[#100D19] font-semibold">
             Save
           </button>
         </div>
@@ -170,11 +170,11 @@ export default function PositionsPanel({ positions, history, prices, balance, on
 
   const tabCls = (t: string) =>
     `pb-2 text-[13px] font-medium border-b-2 -mb-px ${
-      tab === t ? "border-white text-white" : "border-transparent text-zinc-500"
+      tab === t ? "border-violet-400/50 text-violet-200" : "border-transparent text-zinc-500"
     }`;
 
   return (
-    <div className="bg-[#0c0d0f] border border-white/[0.06] rounded-xl p-4">
+    <div className="bg-[#100D19] border border-white/[0.06] rounded-xl p-4">
       <div className="flex gap-5 border-b border-white/[0.06] mb-3">
         <button onClick={() => setTab("pos")} className={tabCls("pos")}>
           Positions ({positions.length})
