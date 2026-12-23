@@ -27,7 +27,7 @@ export default function OrderPanel({ pair, mark, balance, existing, onOpen }: Pr
   const [side, setSide] = useState<Side>("LONG");
   const [orderType, setOrderType] = useState<"MARKET" | "LIMIT">("MARKET");
   const [limitPrice, setLimitPrice] = useState("");
-  const [lev, setLev] = useState(10);
+  const [lev, setLev] = useState(10);\n  const [levEditing, setLevEditing] = useState(false);
   const [margin, setMargin] = useState("100");
   const [marginMode, setMarginMode] = useState<MarginMode>("ISOLATED");
   const [tp, setTp] = useState("");
@@ -89,14 +89,24 @@ export default function OrderPanel({ pair, mark, balance, existing, onOpen }: Pr
         </div>
         <div className="flex items-center justify-between mt-3">
           <span className={muted}>Leverage</span>
-          <span className="text-[12px] font-mono font-semibold text-violet-200">{L}x <span className="text-zinc-600 font-sans font-normal">/ {pair.maxLev}x max</span></span>
+          <button type="button" onClick={() => setLevEditing((v) => !v)} className="flex items-center gap-2 rounded-md border border-violet-400/25 bg-violet-400/[0.07] px-3 py-1.5 text-[12px] font-mono font-semibold text-violet-200">
+            {L}x <span className="font-sans text-[10px] text-violet-300/70">{levEditing ? "Done" : "Edit"}</span>
+          </button>
         </div>
-        <input type="range" min={1} max={pair.maxLev} value={L} onChange={(e) => setLev(Number(e.target.value))} className="w-full accent-[#8B5CF6] h-1 mt-2 cursor-pointer" />
-        <div className="flex justify-between mt-1.5">
-          {[1, 5, 10, 20, pair.maxLev].filter((x, i, a) => a.indexOf(x) === i).map((x) => (
-            <button key={x} type="button" onClick={() => setLev(x)} className={`text-[10px] font-mono px-1.5 py-1 rounded ${L === x ? "text-violet-200 bg-violet-400/15" : "text-zinc-500 hover:text-zinc-200"}`}>{x}x</button>
-          ))}
-        </div>
+        {levEditing && (
+          <div className="mt-2 rounded-md border border-white/[0.07] bg-[#0B0911] p-3">
+            <div className="flex items-center gap-2">
+              <input type="number" inputMode="numeric" min={1} max={pair.maxLev} step={1} value={L} onChange={(e) => setLev(Math.max(1, Math.min(pair.maxLev, Math.round(Number(e.target.value) || 1))))} className="w-20 bg-transparent border border-white/10 rounded px-2 py-1.5 text-[13px] font-mono text-violet-100 focus:outline-none focus:border-violet-400/60" />
+              <span className="text-[11px] text-zinc-500">x leverage · max {pair.maxLev}x</span>
+            </div>
+            <input type="range" min={1} max={pair.maxLev} step={1} value={L} onChange={(e) => setLev(Number(e.target.value))} className="w-full accent-[#8B5CF6] h-1 mt-3 cursor-pointer" />
+            <div className="flex justify-between mt-1.5">
+              {[1, 5, 10, 20, pair.maxLev].filter((x, i, a) => a.indexOf(x) === i).map((x) => (
+                <button key={x} type="button" onClick={() => setLev(x)} className={`text-[10px] font-mono px-1.5 py-1 rounded ${L === x ? "text-violet-200 bg-violet-400/15" : "text-zinc-500 hover:text-zinc-200"}`}>{x}x</button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       <div className="p-4 space-y-4">
@@ -134,6 +144,10 @@ export default function OrderPanel({ pair, mark, balance, existing, onOpen }: Pr
           <div className="relative">
             <input type="number" inputMode="decimal" value={margin} onChange={(e) => setMargin(e.target.value)} className={field} placeholder="0.00" />
             <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-semibold text-zinc-500">USD</span>
+          </div>
+          <input type="range" min={0} max={Math.max(balance, 1)} step={Math.max(balance / 1000, 0.01)} value={Math.min(m, Math.max(balance, 1))} onChange={(e) => setMargin(e.target.value)} className="w-full accent-[#8B5CF6] h-1 mt-3 cursor-pointer" />
+          <div className="flex items-center justify-between mt-1 text-[9px] text-zinc-600">
+            <span>$0</span><span>100% · ${fmt(balance)}</span>
           </div>
           <div className="flex items-center gap-1.5 mt-2">
             {[25, 50, 75, 100].map((pct) => (
