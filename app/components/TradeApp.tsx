@@ -28,6 +28,7 @@ export default function TradeApp() {
 
   const [sel, setSel] = useState("BTC");
   const [pairSearch, setPairSearch] = useState("");
+  const [pairMenuOpen, setPairMenuOpen] = useState(false);
 
   // Only show markets that actually arrive in the live Hyperliquid price feed.
   const availablePairs = status === "live" ? PAIRS.filter((p) => !!prices[p.name]) : PAIRS;
@@ -40,38 +41,44 @@ export default function TradeApp() {
   return (
     <main className="p-3 max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-3 gap-3">
       <section className="lg:col-span-2 bg-[#100D19] border border-white/[0.06] rounded-xl p-4">
-        <div className="mb-2">
-          <input
-            value={pairSearch}
-            onChange={(e) => setPairSearch(e.target.value)}
-            placeholder="Search altcoin / pair..."
-            className="w-full bg-black/40 border border-white/[0.08] rounded-lg px-3 py-2 text-[12px] text-white outline-none focus:border-white/25"
-          />
-        </div>
-        <div className="flex gap-1.5 overflow-x-auto pb-3 [scrollbar-width:none]">
-          {shownPairs.map((p) => {
-            const t = prices[p.name];
-            const c = t ? ((t.price - t.open) / t.open) * 100 : null;
-            return (
-              <button
-                key={p.name}
-                onClick={() => setSel(p.name)}
-                className={`shrink-0 px-3 py-1.5 rounded-lg border text-[12px] transition ${
-                  sel === p.name
-                    ? "bg-violet-400 text-[#100D19] border-white"
-                    : "border-white/[0.08] text-zinc-300 hover:border-white/20"
-                }`}
-              >
-                <span className="font-semibold">{p.name}</span>
-                {c !== null && (
-                  <span className={`ml-1.5 font-mono ${sel === p.name ? "" : c >= 0 ? G : R}`}>
-                    {c >= 0 ? "+" : ""}
-                    {c.toFixed(1)}%
-                  </span>
-                )}
-              </button>
-            );
-          })}
+        <div className="relative mb-3">
+          <button
+            type="button"
+            onClick={() => { setPairMenuOpen((v) => !v); setPairSearch(""); }}
+            aria-expanded={pairMenuOpen}
+            className="w-full flex items-center justify-between rounded-xl border border-white/[0.09] bg-[#0B0911] px-3.5 py-3 text-left hover:border-violet-400/40 transition"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="h-9 w-9 shrink-0 rounded-full bg-violet-400/15 text-violet-200 grid place-items-center text-[11px] font-bold">{pair.name.slice(0,3)}</div>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2"><span className="text-[14px] font-semibold text-zinc-100">{pair.name}/USD</span><span className="text-[9px] rounded bg-white/[0.06] px-1.5 py-0.5 text-zinc-400">PERP</span></div>
+                <span className="text-[10px] text-zinc-500">Select market</span>
+              </div>
+            </div>
+            <div className="flex items-center gap-3">
+              <span className={`text-[12px] font-mono ${chg >= 0 ? G : R}`}>{tick ? `${chg >= 0 ? "+" : ""}${chg.toFixed(2)}%` : "—"}</span>
+              <span className={`text-zinc-500 text-lg transition-transform ${pairMenuOpen ? "rotate-180" : ""}`}>⌄</span>
+            </div>
+          </button>
+          {pairMenuOpen && (
+            <div className="absolute z-40 top-full left-0 right-0 mt-2 max-h-[min(65vh,460px)] overflow-hidden rounded-xl border border-white/[0.1] bg-[#171321] shadow-2xl">
+              <div className="p-3 border-b border-white/[0.07]">
+                <input autoFocus value={pairSearch} onChange={(e) => setPairSearch(e.target.value)} placeholder="Search markets..." className="w-full rounded-lg border border-white/[0.09] bg-[#0B0911] px-3 py-2.5 text-[12px] text-white outline-none focus:border-violet-400/50"/>
+                <div className="mt-2 flex justify-between text-[9px] uppercase tracking-wider text-zinc-600"><span>Market</span><span>24h change</span></div>
+              </div>
+              <div className="max-h-[min(52vh,360px)] overflow-y-auto p-1.5">
+                {shownPairs.map((p) => {
+                  const t = prices[p.name];
+                  const change = t ? ((t.price - t.open) / t.open) * 100 : null;
+                  return <button key={p.name} type="button" onClick={() => { setSel(p.name); setPairMenuOpen(false); setPairSearch(""); }} className={`w-full flex items-center justify-between rounded-lg px-3 py-3 text-left transition ${sel === p.name ? "bg-violet-400/12 border border-violet-400/20" : "border border-transparent hover:bg-white/[0.04]"}`}>
+                    <div className="flex items-center gap-3"><div className="h-8 w-8 rounded-full bg-white/[0.05] grid place-items-center text-[9px] font-bold text-zinc-300">{p.name.slice(0,3)}</div><div><div className="text-[12px] font-semibold text-zinc-100">{p.name}/USD</div><div className="text-[9px] text-zinc-500">Perpetual</div></div></div>
+                    <div className="text-right"><div className="text-[11px] font-mono text-zinc-200">{t ? fmt(t.price,p.decimals) : "—"}</div><div className={`text-[10px] font-mono ${change === null ? "text-zinc-500" : change >= 0 ? G : R}`}>{change === null ? "—" : `${change >= 0 ? "+" : ""}${change.toFixed(2)}%`}</div></div>
+                  </button>;
+                })}
+                {shownPairs.length === 0 && <p className="px-3 py-8 text-center text-[11px] text-zinc-500">No markets found</p>}
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="flex items-end justify-between mb-3">
