@@ -65,7 +65,7 @@ async function ensureSchema(DB: any) {
       realized_pnl REAL NOT NULL
     )`),
   ]);
-  for (const column of ['leverage REAL NOT NULL DEFAULT 50', 'margin REAL NOT NULL DEFAULT 0']) {
+  for (const column of ['leverage REAL NOT NULL DEFAULT 50', 'margin REAL NOT NULL DEFAULT 0', 'closed_at TEXT']) {
     try { await DB.prepare('ALTER TABLE bot_paper_positions ADD COLUMN ' + column).run(); } catch { /* already exists */ }
   }
   await DB.prepare("UPDATE bot_paper_positions SET margin = (qty * entry_price) / CASE WHEN leverage > 0 THEN leverage ELSE 50 END WHERE margin = 0 AND status = 'OPEN'").run();
@@ -195,8 +195,8 @@ export async function runPaperCycle(env: Env) {
               : (current.entry_price - price) * current.qty;
             const reason = hitStop ? "TRAILING_STOP" : "MOMENTUM_EXIT";
             const closed = await DB.prepare(
-              "UPDATE bot_paper_positions SET status = 'CLOSED', exit_price = ?, realized_pnl = ? WHERE id = ? AND status = 'OPEN'"
-            ).bind(price, pnl, current.id).run();
+              "UPDATE bot_paper_positions SET status = 'CLOSED', exit_price = ?, realized_pnl = ?, closed_at = ? WHERE id = ? AND status = 'OPEN'"
+            ).bind(price, pnl, new Date().toISOString(), current.id).run();
             if (closed.meta?.changes === 1) {
               await DB.batch([
                 DB.prepare("UPDATE bot_paper_accounts SET balance = balance + ?, realized_pnl = realized_pnl + ?, updated_at = CURRENT_TIMESTAMP WHERE email = ?").bind(pnl, pnl, user.email),
