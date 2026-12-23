@@ -45,7 +45,7 @@ function PositionRow({ p, mark, onClose, onReverse, onEdit, onSelectPair, onShar
       <td className={cell}>{fmt(p.qty*price)}</td>
       <td className={cell}>{fmt(p.entry,d)}</td>
       <td className={cell}>{fmt(price,d)}</td>
-      <td className={`${cell} ${positive?"!text-[#4ade80]":"!text-[#f87171]"} ${positive?"bg-[#4ade80]/[0.07]":"bg-[#f87171]/[0.08]"}`}>{positive?"+":""}${fmt(pnl)}<div className={`text-[9px] ${positive?"!text-[#4ade80]":"!text-[#f87171]"}`}>{positive?"+":""}{fmt(roi)}% ROI</div></td>
+      <td className={`${cell} ${positive?"!text-[#4ade80]":"!text-[#f87171]"}`}>{positive?"+":""}${fmt(pnl)}<div className={`text-[9px] ${positive?"!text-[#4ade80]":"!text-[#f87171]"}`}>{positive?"+":""}{fmt(roi)}% ROI</div></td>
       <td className={cell}><span className="text-[#55D6A0]">{p.tp?fmt(p.tp,d):"—"}</span><span className="text-zinc-700 mx-1">/</span><span className="text-[#F08A9A]">{p.sl?fmt(p.sl,d):"—"}</span></td>
       <td className="px-3 py-3 border-t border-white/[0.05] whitespace-nowrap text-right">
         <button onClick={()=>setEditing(v=>!v)} className="rounded-md border border-white/10 px-2 py-1.5 text-[10px] text-zinc-300 hover:border-violet-400/40">TP/SL</button>
