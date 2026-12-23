@@ -14,6 +14,7 @@ type Props = {
   onClose: (id: number) => void;
   onReverse: (id: number) => void;
   onEdit: (id: number, tp: number | null, sl: number | null) => string | null;
+  onSelectPair: (pair: string) => void;
 };
 
 const G = "text-[#4ade80]";
@@ -39,6 +40,7 @@ function PositionCard({
   onReverse,
   onEdit,
   onShare,
+  onSelectPair,
 }: {
   p: Position;
   mark: number | null;
@@ -47,6 +49,7 @@ function PositionCard({
   onReverse: (id: number) => void;
   onEdit: (id: number, tp: number | null, sl: number | null) => string | null;
   onShare: (d: ShareData) => void;
+  onSelectPair: (pair: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [tp, setTp] = useState(p.tp ? String(p.tp) : "");
@@ -70,7 +73,7 @@ function PositionCard({
     <div className="border border-white/[0.06] rounded-lg p-3 bg-black/20">
       <div className="flex items-center justify-between mb-3">
         <div className="flex items-center gap-2">
-          <span className="text-[14px] font-semibold">{p.pair}/USD</span>
+          <button type="button" onClick={() => onSelectPair(p.pair)} className="text-[14px] font-semibold text-violet-200 hover:text-violet-100 hover:underline underline-offset-4">{p.pair}/USD ↗</button>
           <span
             className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${
               long ? "bg-[#22c55e]/15 text-[#4ade80]" : "bg-[#ef4444]/15 text-[#f87171]"
@@ -94,7 +97,7 @@ function PositionCard({
         </div>
       </div>
 
-      <div className="grid grid-cols-3 gap-y-2.5 gap-x-2 mb-3">
+      <div className="grid grid-cols-3 sm:grid-cols-6 gap-x-2 gap-y-2 mb-3">
         <Cell k="Size" v={`$${fmt(p.qty * p.entry)}`} />
         <Cell k="Margin" v={`$${fmt(p.margin)}`} />
         <Cell k="Entry Price" v={fmt(p.entry, d)} />
@@ -164,7 +167,7 @@ function PositionCard({
   );
 }
 
-export default function PositionsPanel({ positions, history, prices, balance, onClose, onReverse, onEdit }: Props) {
+export default function PositionsPanel({ positions, history, prices, balance, onClose, onReverse, onEdit, onSelectPair }: Props) {
   const [tab, setTab] = useState<"pos" | "hist">("pos");
   const [share, setShare] = useState<ShareData | null>(null);
 
@@ -197,6 +200,7 @@ export default function PositionsPanel({ positions, history, prices, balance, on
                 onReverse={onReverse}
                 onEdit={onEdit}
                 onShare={setShare}
+                onSelectPair={onSelectPair}
               />
             ))}
           </div>
