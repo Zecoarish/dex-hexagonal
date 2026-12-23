@@ -97,13 +97,15 @@ function PositionCard({
         </div>
       </div>
 
-      <div className="grid grid-cols-3 sm:grid-cols-6 gap-x-2 gap-y-2 mb-3">
-        <Cell k="Size" v={`$${fmt(p.qty * p.entry)}`} />
-        <Cell k="Margin" v={`$${fmt(p.margin)}`} />
-        <Cell k="Entry Price" v={fmt(p.entry, d)} />
-        <Cell k="Mark Price" v={fmt(price, d)} />
-        <Cell k="Liquidation" v={fmt(liqPrice(p, balance), d)} cls="text-[#facc15]" />
-        <Cell k="TP / SL" v={`${p.tp ? fmt(p.tp, d) : "—"} / ${p.sl ? fmt(p.sl, d) : "—"}`} />
+      <div className="overflow-x-auto [scrollbar-width:none] mb-3">
+        <div className="grid grid-cols-6 min-w-[470px] gap-2 rounded-lg border border-white/[0.06] bg-white/[0.02] p-2.5">
+          <Cell k="Leverage" v={`${fmt(p.lev,1)}x`} />
+          <Cell k="Margin" v={`${fmt(p.margin)}`} />
+          <Cell k="PnL" v={`${profit?"+":""}${fmt(pnl)}`} cls={profit?G:R} />
+          <Cell k="ROI" v={`${profit?"+":""}${fmt(roe)}%`} cls={profit?G:R} />
+          <Cell k="Take Profit" v={p.tp ? fmt(p.tp,d) : "—"} cls="text-[#55D6A0]" />
+          <Cell k="Stop Loss" v={p.sl ? fmt(p.sl,d) : "—"} cls="text-[#F08A9A]" />
+        </div>
       </div>
 
       <div className="grid grid-cols-4 gap-2">
