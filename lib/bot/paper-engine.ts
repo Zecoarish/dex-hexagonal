@@ -17,7 +17,7 @@ function adaptiveRisk(fast: number, slow: number, priorFast: number, atr: number
 }
 const TRAILING_ATR_MULTIPLIER = 1.5;
 const TRAIL_ACTIVATION_ATR = 1.5;
-const TOP_MARKETS = 100;
+const TOP_MARKETS = 120;
 const LOCK_MS = 12 * 60 * 1000;
 
 async function hlInfo(body: Record<string, unknown>) {
