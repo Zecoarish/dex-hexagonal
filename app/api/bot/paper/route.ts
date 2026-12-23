@@ -49,6 +49,9 @@ async function schema(DB: any) {
       realized_pnl REAL NOT NULL
     )`),
   ]);
+  for (const column of ['leverage REAL NOT NULL DEFAULT 50', 'margin REAL NOT NULL DEFAULT 0']) {
+    try { await DB.prepare('ALTER TABLE bot_paper_positions ADD COLUMN ' + column).run(); } catch { /* already exists */ }
+  }
 }
 export async function GET(req: NextRequest) {
   try {
@@ -64,7 +67,7 @@ export async function GET(req: NextRequest) {
     const [settings, accountRow, positions, events, equityHistory] = await Promise.all([
       DB.prepare("SELECT enabled, mode, updated_at FROM bot_settings WHERE email = ?").bind(email).first(),
       DB.prepare("SELECT balance, realized_pnl, updated_at FROM bot_paper_accounts WHERE email = ?").bind(email).first(),
-      DB.prepare("SELECT id, symbol, side, qty, entry_price, stop_price, take_price, opened_at FROM bot_paper_positions WHERE email = ? AND status = 'OPEN' ORDER BY opened_at DESC").bind(email).all(),
+      DB.prepare("SELECT id, symbol, side, qty, entry_price, stop_price, take_price, leverage, margin, opened_at FROM bot_paper_positions WHERE email = ? AND status = 'OPEN' ORDER BY opened_at DESC").bind(email).all(),
       DB.prepare("SELECT event, symbol, detail, created_at FROM bot_paper_events WHERE email = ? ORDER BY id DESC LIMIT 20").bind(email).all(),
       DB.prepare("SELECT ts, balance, equity, realized_pnl FROM bot_paper_equity WHERE email = ? AND ts >= ? ORDER BY ts ASC LIMIT 1200").bind(email, since).all()
     ]);
