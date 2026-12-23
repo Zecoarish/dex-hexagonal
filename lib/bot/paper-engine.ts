@@ -188,7 +188,7 @@ export async function runPaperCycle(env: Env) {
           DB.prepare("INSERT INTO bot_paper_positions (id, email, symbol, side, qty, entry_price, stop_price, take_price, opened_at, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'OPEN')")
             .bind(id, user.email, symbol, side, qty, price, stop, target, new Date().toISOString()),
           DB.prepare("INSERT INTO bot_paper_events (email, event, symbol, detail) VALUES (?, 'OPEN', ?, ?)")
-            .bind(id, user.email, symbol, `${side} paper position; entry ${price}; stop ${stop}; target ${target}; qty ${qty}`),
+            .bind(user.email, symbol, `${side} paper position; entry ${price}; stop ${stop}; target ${target}; qty ${qty}`),
         ]);
         openBySymbol.set(symbol, { id });
         processed++;
