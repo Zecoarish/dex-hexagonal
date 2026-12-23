@@ -33,7 +33,8 @@ async function schema(DB:any) {
   DB.prepare(`CREATE TABLE IF NOT EXISTS bot_comp_settings(email TEXT PRIMARY KEY, enabled INTEGER NOT NULL DEFAULT 0, started_at INTEGER, ends_at INTEGER, fee_rate REAL NOT NULL DEFAULT 0.0005)`),
   DB.prepare(`CREATE TABLE IF NOT EXISTS bot_comp_accounts(email TEXT NOT NULL,strategy TEXT NOT NULL,balance REAL NOT NULL DEFAULT 10000,gross_pnl REAL NOT NULL DEFAULT 0,fees REAL NOT NULL DEFAULT 0,net_pnl REAL NOT NULL DEFAULT 0,PRIMARY KEY(email,strategy))`),
   DB.prepare(`CREATE TABLE IF NOT EXISTS bot_comp_positions(id TEXT PRIMARY KEY,email TEXT NOT NULL,strategy TEXT NOT NULL,symbol TEXT NOT NULL,side TEXT NOT NULL,qty REAL NOT NULL,entry REAL NOT NULL,margin REAL NOT NULL,leverage REAL NOT NULL,entry_fee REAL NOT NULL,opened_at INTEGER NOT NULL,status TEXT NOT NULL DEFAULT 'OPEN',exit REAL,exit_fee REAL,gross REAL,net REAL,closed_at INTEGER)`),
-  DB.prepare(`CREATE TABLE IF NOT EXISTS bot_comp_events(id INTEGER PRIMARY KEY AUTOINCREMENT,email TEXT NOT NULL,strategy TEXT NOT NULL,event TEXT NOT NULL,symbol TEXT,detail TEXT,ts INTEGER NOT NULL)`)
+  DB.prepare(`CREATE TABLE IF NOT EXISTS bot_comp_events(id INTEGER PRIMARY KEY AUTOINCREMENT,email TEXT NOT NULL,strategy TEXT NOT NULL,event TEXT NOT NULL,symbol TEXT,detail TEXT,ts INTEGER NOT NULL)`),
+  DB.prepare(`CREATE TABLE IF NOT EXISTS bot_comp_funding(id INTEGER PRIMARY KEY AUTOINCREMENT,email TEXT NOT NULL,strategy TEXT NOT NULL,position_id TEXT NOT NULL,symbol TEXT NOT NULL,funding_time INTEGER NOT NULL,amount REAL NOT NULL,rate REAL NOT NULL,mark_price REAL NOT NULL,UNIQUE(email,strategy,position_id,funding_time))`)
  ]);
 }
 export async function runCompetitionCycle(env:Env) {
@@ -57,7 +58,7 @@ export async function runCompetitionCycle(env:Env) {
  const openAll=await DB.prepare("SELECT DISTINCT symbol,MIN(opened_at) AS since FROM bot_comp_positions WHERE status='OPEN'").all();
  for(const row of (openAll.results||[]) as any[]) {
   try {
-   const url="https://fapi.binance.com/fapi/v1/fundingRate?symbol="+encodeURIComponent(row.symbol)+"&startTime="+Math.max(0,Number(row.since||now)-8*60*60*1000)+"&endTime="+now+"&limit=1000";
+   const url="https://fapi.binance.com/fapi/v1/fundingRate?symbol="+encodeURIComponent(row.symbol.endsWith("USDT")?row.symbol:row.symbol+"USDT")+"&startTime="+Math.max(0,Number(row.since||now)-8*60*60*1000)+"&endTime="+now+"&limit=1000";
    const r=await fetch(url,{signal:AbortSignal.timeout(7000)});
    if(!r.ok) throw new Error("Binance funding HTTP "+r.status);
    const events=await r.json() as any[];
