@@ -167,6 +167,7 @@ export function TradingProvider({
           margin: order.margin, lev: order.lev, tp: order.tp, sl: order.sl, marginMode: order.marginMode,
         };
         next = { ...next, positions: existing ? next.positions.map((p) => p.id === existing.id ? position : p) : [position, ...next.positions], orders: next.orders.filter((x) => x.id !== order.id) };
+        setToast(`LIMIT FILLED · ${order.pair} ${order.side} · ${order.lev}x · $ ${order.margin.toFixed(2)} margin · Entry ${order.limitPrice}`);
       }
       for (const p of next.positions) {
         const t = prices[p.pair];
@@ -245,6 +246,7 @@ export function TradingProvider({
         if (o.margin > a.balance) return a;
         return { ...a, balance: a.balance - o.margin, orders: [pending, ...a.orders] };
       });
+      setToast(`LIMIT ORDER PLACED · ${pair} ${o.side} · ${o.lev}x · ${o.margin.toFixed(2)} margin · Limit ${o.limitPrice}`);
       return null;
     }
     const add = (o.margin * o.lev) / mark;
@@ -285,6 +287,7 @@ export function TradingProvider({
         positions: c ? a.positions.map((p) => (p.pair === pair ? np : p)) : [np, ...a.positions],
       };
     });
+    setToast(`ORDER EXECUTED · ${pair} ${o.side} · ${o.lev}x · ${o.margin.toFixed(2)} margin · Entry ${mark}`);
     return null;
   };
 
