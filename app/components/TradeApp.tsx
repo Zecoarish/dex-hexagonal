@@ -26,8 +26,12 @@ export default function TradeApp() {
   } = useTrading();
 
   const [sel, setSel] = useState("BTC");
+  const [pairSearch, setPairSearch] = useState("");
 
-  const pair = PAIRS.find((p) => p.name === sel) ?? PAIRS[0];
+  // Only show markets that actually arrive in the live Hyperliquid price feed.
+  const availablePairs = status === "live" ? PAIRS.filter((p) => !!prices[p.name]) : PAIRS;
+  const shownPairs = availablePairs.filter((p) => p.name.toLowerCase().includes(pairSearch.trim().toLowerCase()));
+  const pair = availablePairs.find((p) => p.name === sel) ?? availablePairs[0] ?? PAIRS[0];
   const tick = prices[pair.name];
   const mark = tick ? tick.price : null;
   const chg = tick ? ((tick.price - tick.open) / tick.open) * 100 : 0;
@@ -35,8 +39,16 @@ export default function TradeApp() {
   return (
     <main className="p-3 max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-3 gap-3">
       <section className="lg:col-span-2 bg-[#0c0d0f] border border-white/[0.06] rounded-xl p-4">
+        <div className="mb-2">
+          <input
+            value={pairSearch}
+            onChange={(e) => setPairSearch(e.target.value)}
+            placeholder="Search altcoin / pair..."
+            className="w-full bg-black/40 border border-white/[0.08] rounded-lg px-3 py-2 text-[12px] text-white outline-none focus:border-white/25"
+          />
+        </div>
         <div className="flex gap-1.5 overflow-x-auto pb-3 [scrollbar-width:none]">
-          {PAIRS.map((p) => {
+          {shownPairs.map((p) => {
             const t = prices[p.name];
             const c = t ? ((t.price - t.open) / t.open) * 100 : null;
             return (
