@@ -66,10 +66,10 @@ export async function runCompetitionCycle(env:Env) {
       const stopMove=p.side==="LONG"?(m.price-p.entry)/p.entry:(p.entry-m.price)/p.entry;
       if(crossed||stopMove<=-0.015) {
        const gross=p.side==="LONG"?(m.price-p.entry)*p.qty:(p.entry-m.price)*p.qty;
-       const exitFee=m.price*p.qty*fee, net=gross-exitFee;
+       const exitFee=m.price*p.qty*fee, net=gross-exitFee-Number(p.entry_fee||0);
        await DB.batch([
         DB.prepare("UPDATE bot_comp_positions SET status='CLOSED',exit=?,exit_fee=?,gross=?,net=?,closed_at=? WHERE id=? AND status='OPEN'").bind(m.price,exitFee,gross,net,now,p.id),
-        DB.prepare("UPDATE bot_comp_accounts SET balance=balance+?,gross_pnl=gross_pnl+?,fees=fees+?,net_pnl=net_pnl+? WHERE email=? AND strategy=?").bind(gross-exitFee,gross,exitFee,net,u.email,strategy),
+        DB.prepare("UPDATE bot_comp_accounts SET balance=balance+?,gross_pnl=gross_pnl+?,fees=fees+?,net_pnl=net_pnl+? WHERE email=? AND strategy=?").bind(gross-exitFee,gross,exitFee,gross-exitFee,u.email,strategy),
         DB.prepare("INSERT INTO bot_comp_events(email,strategy,event,symbol,detail,ts) VALUES(?,?,?,?,?,?)").bind(u.email,strategy,"CLOSE",m.symbol, "Gross "+gross.toFixed(4)+"; exit fee "+exitFee.toFixed(4)+"; net "+net.toFixed(4),now)
        ]);
        opened.delete(m.symbol);
