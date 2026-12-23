@@ -43,6 +43,11 @@ async function schema(DB: any) {
       id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT NOT NULL,
       event TEXT NOT NULL, symbol TEXT, detail TEXT, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     )`)
+    DB.prepare(`CREATE TABLE IF NOT EXISTS bot_paper_equity (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT NOT NULL,
+      ts INTEGER NOT NULL, balance REAL NOT NULL, equity REAL NOT NULL,
+      realized_pnl REAL NOT NULL
+    )`),
   ]);
 }
 export async function GET(req: NextRequest) {
@@ -53,13 +58,17 @@ export async function GET(req: NextRequest) {
     await schema(DB);
     await DB.prepare("INSERT OR IGNORE INTO bot_settings (email, enabled, mode) VALUES (?, 0, 'paper')").bind(email).run();
     await DB.prepare("INSERT OR IGNORE INTO bot_paper_accounts (email, balance) VALUES (?, ?)").bind(email, START_BALANCE).run();
-    const [settings, accountRow, positions, events] = await Promise.all([
+    const range = req.nextUrl.searchParams.get("range") || "7d";
+    const rangeMs: Record<string, number> = { "15m": 15*60*1000, "1h": 60*60*1000, "4h": 4*60*60*1000, "24h": 24*60*60*1000, "3d": 3*24*60*60*1000, "7d": 7*24*60*60*1000 };
+    const since = Date.now() - (rangeMs[range] || rangeMs["7d"]);
+    const [settings, accountRow, positions, events, equityHistory] = await Promise.all([
       DB.prepare("SELECT enabled, mode, updated_at FROM bot_settings WHERE email = ?").bind(email).first(),
       DB.prepare("SELECT balance, realized_pnl, updated_at FROM bot_paper_accounts WHERE email = ?").bind(email).first(),
       DB.prepare("SELECT id, symbol, side, qty, entry_price, stop_price, take_price, opened_at FROM bot_paper_positions WHERE email = ? AND status = 'OPEN' ORDER BY opened_at DESC").bind(email).all(),
-      DB.prepare("SELECT event, symbol, detail, created_at FROM bot_paper_events WHERE email = ? ORDER BY id DESC LIMIT 20").bind(email).all()
+      DB.prepare("SELECT event, symbol, detail, created_at FROM bot_paper_events WHERE email = ? ORDER BY id DESC LIMIT 20").bind(email).all(),
+      DB.prepare("SELECT ts, balance, equity, realized_pnl FROM bot_paper_equity WHERE email = ? AND ts >= ? ORDER BY ts ASC LIMIT 1200").bind(email, since).all()
     ]);
-    return json({ success: true, capital: START_BALANCE, settings, account: accountRow, positions: positions.results || [], events: events.results || [], execution: "PAPER_ONLY" });
+    return json({ success: true, capital: START_BALANCE, settings, account: accountRow, positions: positions.results || [], events: events.results || [], equityHistory: equityHistory.results || [], range, execution: "PAPER_ONLY" });
   } catch (e) {
     console.error("PAPER GET", e instanceof Error ? e.message : "unknown");
     return json({ error: "Unable to load paper account" }, 500);
