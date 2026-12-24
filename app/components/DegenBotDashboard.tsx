@@ -68,8 +68,13 @@ export default function DegenBotDashboard() {
         {pump.launches.length===0&&<p className="text-xs text-zinc-400">No launch events returned in this response.</p>}
         {pump.launches.slice(0,12).map(item=><div key={item.mint} className="rounded-lg bg-black/20 p-3">
           <div className="flex items-center justify-between gap-2"><span className="text-sm font-semibold">{item.symbol} <span className="font-normal text-zinc-400">{item.name}</span></span><span className="text-[10px] text-zinc-500">{item.createdAt?new Date(item.createdAt).toLocaleString():"time n/a"}</span></div>
-          <p className="mt-1 break-all font-mono text-[10px] text-zinc-500">Mint: {item.mint}</p>
-          <p className="mt-1 break-all font-mono text-[10px] text-zinc-500">Creator: {item.creator||"not returned"}</p>
+          <p className="mt-2 break-all rounded bg-black/30 p-2 font-mono text-[11px] text-zinc-300">MINT: {item.mint}</p>
+          <div className="mt-2 flex flex-wrap gap-3 text-[11px]">
+            <button onClick={()=>void navigator.clipboard?.writeText(item.mint)} className="text-violet-300 underline">Copy mint</button>
+            <a href={"https://solscan.io/token/"+item.mint} target="_blank" rel="noreferrer" className="text-violet-300 underline">Solscan ↗</a>
+            <a href={"https://dexscreener.com/solana/"+item.mint} target="_blank" rel="noreferrer" className="text-violet-300 underline">DEX Screener ↗</a>
+          </div>
+          <p className="mt-2 break-all text-[10px] text-zinc-500">Creator: {item.creator||"not returned"}</p>
         </div>)}
         <p className="text-[10px] text-zinc-500">{pump.note}</p>
       </div>}
@@ -83,7 +88,8 @@ export default function DegenBotDashboard() {
         {scan.candidates.map(c=><button key={c.address} onClick={()=>setSelected(selected===c.address?null:c.address)} className={`w-full rounded-lg border p-3 text-left transition ${selected===c.address?"border-violet-400/50 bg-violet-400/[0.06]":"border-white/[0.07] bg-black/15 hover:bg-white/[0.03]"}`}>
           <div className="flex items-center gap-3">
             {c.profileIcon?<img src={c.profileIcon} alt="" className="h-9 w-9 rounded-full bg-black/30 object-cover"/>:<div className="flex h-9 w-9 items-center justify-center rounded-full bg-violet-400/10 text-xs font-bold text-violet-300">{c.symbol.slice(0,2)}</div>}
-            <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><span className="font-semibold">{c.symbol}</span><span className="truncate text-xs text-zinc-500">{c.name}</span>{c.boosted&&<span className="rounded bg-amber-400/10 px-1.5 py-0.5 text-[9px] text-amber-300">BOOSTED</span>}</div><p className="mt-0.5 text-[10px] text-zinc-500">{c.dex} · {c.ageHours===null?"age n/a":c.ageHours.toFixed(1)+"h"} · {c.address.slice(0,5)}…{c.address.slice(-5)}</p></div>
+            <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><span className="font-semibold">{c.symbol}</span><span className="truncate text-xs text-zinc-500">{c.name}</span>{c.boosted&&<span className="rounded bg-amber-400/10 px-1.5 py-0.5 text-[9px] text-amber-300">BOOSTED</span>}</div><p className="mt-0.5 text-[10px] text-zinc-400">{c.dex} · {c.ageHours===null?"age n/a":c.ageHours.toFixed(1)+"h"}</p>
+              <p className="mt-1 break-all font-mono text-[10px] text-zinc-500">CA: {c.address}</p></div>
             <div className="text-right"><div className={`font-mono text-sm font-bold ${c.score>=65?"text-emerald-300":c.score>=45?"text-amber-300":"text-red-300"}`}>{c.score}/100</div><p className="text-[9px] text-zinc-500">signal score</p></div>
           </div>
           <div className="mt-3 grid grid-cols-3 gap-2 text-xs sm:grid-cols-5">
@@ -94,7 +100,18 @@ export default function DegenBotDashboard() {
             <div><p className="text-[10px] text-zinc-500">1h change</p><p className={`mt-0.5 font-mono ${c.change1h>=0?"text-emerald-300":"text-red-300"}`}>{c.change1h>=0?"+":""}{c.change1h.toFixed(1)}%</p></div>
           </div>
           {selected===c.address&&<div className="mt-3 border-t border-white/10 pt-3">
-            <div className="grid gap-2 text-xs sm:grid-cols-3"><div className="rounded bg-black/20 p-2"><span className="text-zinc-500">1h buys / sells</span><p className="mt-1 font-mono">{c.buys1h} / {c.sells1h}</p></div><div className="rounded bg-black/20 p-2"><span className="text-zinc-500">1h transactions</span><p className="mt-1 font-mono">{c.txns1h}</p></div><div className="rounded bg-black/20 p-2"><span className="text-zinc-500">Holder / wallet graph</span><p className="mt-1 text-amber-300">Not analyzed · GMGN pending</p></div></div>
+            <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
+              <div className="rounded bg-black/20 p-2"><span className="text-zinc-500">1h buys / sells</span><p className="mt-1 font-mono">{c.buys1h} / {c.sells1h}</p></div>
+              <div className="rounded bg-black/20 p-2"><span className="text-zinc-500">1h transactions</span><p className="mt-1 font-mono">{c.txns1h}</p></div>
+              <div className="rounded bg-black/20 p-2"><span className="text-zinc-500">24h volume</span><p className="mt-1 font-mono">{money(c.volume24h)}</p></div>
+              <div className="rounded bg-black/20 p-2"><span className="text-zinc-500">24h change</span><p className={`mt-1 font-mono ${c.change24h>=0?"text-emerald-300":"text-red-300"}`}>{c.change24h>=0?"+":""}{c.change24h.toFixed(1)}%</p></div>
+              <div className="rounded bg-black/20 p-2 sm:col-span-2"><span className="text-zinc-500">Holder / wallet graph</span><p className="mt-1 text-amber-300">Not analyzed · GMGN pending</p></div>
+            </div>
+            <div className="mt-3 flex flex-wrap gap-3 text-xs">
+              <button onClick={()=>void navigator.clipboard?.writeText(c.address)} className="text-violet-300 underline">Copy contract address</button>
+              <a href={"https://solscan.io/token/"+c.address} target="_blank" rel="noreferrer" onClick={e=>e.stopPropagation()} className="text-violet-300 underline">Open Solscan ↗</a>
+              <a href={"https://dexscreener.com/solana/"+c.address} target="_blank" rel="noreferrer" onClick={e=>e.stopPropagation()} className="text-violet-300 underline">Open DEX Screener ↗</a>
+            </div>
             {c.warnings.length>0&&<div className="mt-2 flex flex-wrap gap-1.5">{c.warnings.map(w=><span key={w} className="rounded bg-amber-400/10 px-2 py-1 text-[10px] text-amber-200"><AlertTriangle size={10} className="mr-1 inline"/>{w}</span>)}</div>}
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><span className="text-[10px] text-zinc-500">Signal score is heuristic; it cannot prove organic activity.</span>{c.pairUrl&&<a href={c.pairUrl} target="_blank" rel="noreferrer" onClick={e=>e.stopPropagation()} className="inline-flex items-center gap-1 text-xs text-violet-300 hover:text-violet-200">Open pair <ExternalLink size={12}/></a>}</div>
           </div>}
