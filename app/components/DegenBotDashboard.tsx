@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Activity, AlertTriangle, ExternalLink, Flame, RefreshCw, ShieldAlert, Wallet } from "lucide-react";
+import DegenPaperEngine from "./DegenPaperEngine";
 
 type Candidate = {
   address: string; name: string; symbol: string; priceUsd: number; liquidityUsd: number;
@@ -55,6 +56,7 @@ export default function DegenBotDashboard() {
         {Object.entries(scan?.sources||{dexScreener:{status:"CHECKING",note:"Fetching live public market data."},gmgn:{status:"NEEDS_API_KEY",note:"Wallet labels and cluster analysis require GMGN API access."},pumpfun:{status:"NEEDS_DATA_SOURCE",note:"Need a launch/trade data feed; official API is not market-wide."}}).map(([name,s])=><div key={name} className="rounded-lg bg-black/20 p-3"><div className="flex flex-wrap items-center justify-between gap-2"><span className="text-sm font-semibold">{name==="dexScreener"?"DEX Screener":name==="gmgn"?"GMGN":"Pump.fun"}</span><Status status={s.status}/></div><p className="mt-2 text-xs leading-5 text-zinc-400">{s.note}</p></div>)}
       </div>
     </section>
+    <DegenPaperEngine candidates={scan?.candidates || []} />
     <section className="mb-4 rounded-xl border border-white/10 bg-[#171321] p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div><h2 className="font-semibold">Pump.fun launch feed</h2><p className="mt-1 text-xs text-zinc-500">On-chain create events · creator wallet and mint address</p></div>
