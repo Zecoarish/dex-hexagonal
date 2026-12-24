@@ -9,16 +9,18 @@ import {
   ArrowLeftRight,
   ArrowDownToLine,
   ArrowUpFromLine,
+  Flame,
 } from "lucide-react";
 import TradeApp from "./components/TradeApp";
 import PortfolioView from "./components/PortfolioView";
 import BotDashboard from "./components/BotDashboard";
+import DegenBotDashboard from "./components/DegenBotDashboard";
 import { HexagonalLogo } from "./components/HexagonalLogo";
 import { usePersistentAuth } from "./hooks/usePersistentAuth";
 import { TradingProvider, useTrading } from "./context/TradingContext";
 import { fmt } from "./lib/trading";
 
-type View = "trade" | "portfolio" | "bot";
+type View = "trade" | "portfolio" | "bot" | "degen";
 
 function AppHeader({
   view,
@@ -124,6 +126,7 @@ function AppHeader({
           {navItem("trade", "Trade", ArrowLeftRight)}
           {navItem("portfolio", "Portfolio", LineChartIcon)}
           {navItem("bot", "Bot Trading", BotIcon)}
+          {navItem("degen", "Degen Bot", Flame)}
           <div className="my-1 border-t border-white/[0.06]" />
           {comingSoonItem("Deposit", ArrowDownToLine)}
           {comingSoonItem("Withdraw", ArrowUpFromLine)}
@@ -183,7 +186,7 @@ export default function TradePage() {
       <TradingProvider key={session.email} userKey={session.email!}>
         <div className="min-h-screen bg-[#09080F] text-white">
           <AppHeader view={view} setView={setView} logout={logout} />
-          {view === "trade" ? <TradeApp /> : view === "portfolio" ? <PortfolioView /> : <BotDashboard />}
+          {view === "trade" ? <TradeApp /> : view === "portfolio" ? <PortfolioView /> : view === "bot" ? <BotDashboard /> : <DegenBotDashboard />}
         </div>
       </TradingProvider>
     );
