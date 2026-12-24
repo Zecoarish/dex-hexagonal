@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 type Candidate = { address:string; name:string; symbol:string; priceUsd:number; liquidityUsd:number; score:number; pairUrl:string|null };
 type Position = { address:string; symbol:string; name:string; entry:number; mark:number; qty:number; margin:number; openedAt:string; score:number };
@@ -12,6 +12,8 @@ const fmt=(n:number)=>"$"+n.toLocaleString("en-US",{minimumFractionDigits:2,maxi
 export default function DegenPaperEngine({candidates}:{candidates:Candidate[]}) {
   const [state,setState]=useState<State>(initial);
   const [ready,setReady]=useState(false);
+  const positionsRef=useRef(state.positions);
+  positionsRef.current=state.positions;
   useEffect(()=>{try{const raw=localStorage.getItem(KEY);if(raw){const parsed=JSON.parse(raw) as State;setState({...initial,...parsed});}}catch{}setReady(true);},[]);
   useEffect(()=>{if(ready)localStorage.setItem(KEY,JSON.stringify(state));},[state,ready]);
   useEffect(()=>{
@@ -46,13 +48,15 @@ export default function DegenPaperEngine({candidates}:{candidates:Candidate[]}) 
     });
   },[candidates,ready,state.active]);
   useEffect(()=>{
-    if(!ready||!state.active||state.positions.length===0)return;
+    if(!ready||!state.active)return;
     let busy=false;
     const refresh=async()=>{
       if(busy)return;
       busy=true;
       try{
-        const addresses=state.positions.map(p=>p.address).slice(0,30);
+        const currentPositions=positionsRef.current;
+        if(currentPositions.length===0)return;
+        const addresses=currentPositions.map(p=>p.address).slice(0,30);
         const response=await fetch("/api/bot/degen/prices?addresses="+encodeURIComponent(addresses.join(",")),{cache:"no-store"});
         if(!response.ok)throw new Error("Price refresh unavailable");
         const data=await response.json() as {prices?:Record<string,number>};
@@ -81,7 +85,7 @@ export default function DegenPaperEngine({candidates}:{candidates:Candidate[]}) 
     void refresh();
     const timer=window.setInterval(()=>void refresh(),5000);
     return()=>window.clearInterval(timer);
-  },[ready,state.active,state.positions]);
+  },[ready,state.active]);
   const unrealized=useMemo(()=>state.positions.reduce((s,p)=>s+(p.mark-p.entry)*p.qty,0),[state.positions]);
   const equity=state.cash+state.positions.reduce((s,p)=>s+p.margin,0)+unrealized;
   const realized=state.history.reduce((s,t)=>s+t.pnl,0);
