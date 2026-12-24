@@ -34,8 +34,7 @@ export default function DegenPaperEngine({candidates}:{candidates:Candidate[]}) 
       });
       const open=new Set(positions.map(p=>p.address));
       const equity=cash+positions.reduce((s,p)=>s+p.margin+(p.mark-p.entry)*p.qty,0);
-      const slots=3-positions.length;
-      const entries=candidates.filter(c=>!open.has(c.address)&&c.score>=60&&c.liquidityUsd>=10000&&c.priceUsd>0).slice(0,slots);
+      const entries=candidates.filter(c=>!open.has(c.address)&&c.score>=60&&c.liquidityUsd>=10000&&c.priceUsd>0);
       for(const c of entries){
         const margin=Math.min(cash,equity*0.03);
         if(margin<25)continue;
@@ -46,6 +45,43 @@ export default function DegenPaperEngine({candidates}:{candidates:Candidate[]}) 
       return {...prev,cash,positions,history:history.slice(0,100)};
     });
   },[candidates,ready,state.active]);
+  useEffect(()=>{
+    if(!ready||!state.active||state.positions.length===0)return;
+    let busy=false;
+    const refresh=async()=>{
+      if(busy)return;
+      busy=true;
+      try{
+        const addresses=state.positions.map(p=>p.address).slice(0,30);
+        const response=await fetch("/api/bot/degen/prices?addresses="+encodeURIComponent(addresses.join(",")),{cache:"no-store"});
+        if(!response.ok)throw new Error("Price refresh unavailable");
+        const data=await response.json() as {prices?:Record<string,number>};
+        const prices=data.prices||{};
+        setState(prev=>{
+          if(!prev.active)return prev;
+          let cash=prev.cash;
+          const history=[...prev.history];
+          const positions=prev.positions.flatMap(p=>{
+            const mark=Number(prices[p.address]);
+            if(!Number.isFinite(mark)||mark<=0)return [p];
+            const pnl=(mark-p.entry)*p.qty;
+            const roi=p.margin>0?pnl/p.margin:0;
+            if(roi>=0.25||roi<=-0.12){
+              cash+=p.margin+pnl;
+              history.unshift({address:p.address,symbol:p.symbol,entry:p.entry,exit:mark,pnl,margin:p.margin,roi,closedAt:new Date().toISOString(),reason:roi>=0.25?"TAKE PROFIT":"STOP LOSS"});
+              return [];
+            }
+            return {...p,mark};
+          });
+          return {...prev,cash,positions,history:history.slice(0,500)};
+        });
+      }catch(error){console.warn("DEGEN PRICE REFRESH",error);}
+      finally{busy=false;}
+    };
+    void refresh();
+    const timer=window.setInterval(()=>void refresh(),5000);
+    return()=>window.clearInterval(timer);
+  },[ready,state.active,state.positions]);
   const unrealized=useMemo(()=>state.positions.reduce((s,p)=>s+(p.mark-p.entry)*p.qty,0),[state.positions]);
   const equity=state.cash+state.positions.reduce((s,p)=>s+p.margin,0)+unrealized;
   const realized=state.history.reduce((s,t)=>s+t.pnl,0);
@@ -57,13 +93,13 @@ export default function DegenPaperEngine({candidates}:{candidates:Candidate[]}) 
   if(!ready)return null;
   return <section className="mb-4 rounded-xl border border-violet-400/20 bg-[#171321] p-4">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <div><p className="text-[10px] tracking-widest text-violet-300">PAPER EXECUTION ENGINE</p><h2 className="mt-1 text-lg font-semibold">Degen Bot Control</h2><p className="mt-1 text-xs text-zinc-400">Auto-entry dari scanner · max 3 posisi · tanpa wallet / order asli</p></div>
+      <div><p className="text-[10px] tracking-widest text-violet-300">PAPER EXECUTION ENGINE</p><h2 className="mt-1 text-lg font-semibold">Degen Bot Control</h2><p className="mt-1 text-xs text-zinc-400">Auto-entry dari scanner · tanpa batas jumlah posisi (dibatasi saldo demo) · tanpa wallet / order asli</p></div>
       <div className="flex gap-2"><button onClick={()=>setState(s=>({...s,active:!s.active}))} className={`rounded-lg px-4 py-2 text-xs font-bold ${state.active?"bg-red-500/15 text-red-300 border border-red-400/30":"bg-emerald-400 text-black"}`}>{state.active?"STOP BOT":"START BOT"}</button><button onClick={reset} className="rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-400">Reset</button></div>
     </div>
     <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
-      {[["STATUS",state.active?"RUNNING":"STOPPED"],["EQUITY",fmt(equity)],["TOTAL PNL",(totalPnl>=0?"+":"")+fmt(totalPnl)+" ("+(roiPct>=0?"+":"")+roiPct.toFixed(2)+"%)"],["REALIZED PNL",fmt(realized)],["UNREALIZED PNL",fmt(unrealized)],["WIN RATE",winRate.toFixed(1)+"%"],["CLOSED TRADES",String(state.history.length)],["OPEN POSITIONS",String(state.positions.length)+"/3"]].map(([k,v])=><div key={k} className="rounded-lg bg-black/20 p-3"><p className="text-[9px] text-zinc-500">{k}</p><p className="mt-1 text-sm font-semibold">{v}</p></div>)}
+      {[["STATUS",state.active?"RUNNING":"STOPPED"],["EQUITY",fmt(equity)],["TOTAL PNL",(totalPnl>=0?"+":"")+fmt(totalPnl)+" ("+(roiPct>=0?"+":"")+roiPct.toFixed(2)+"%)"],["REALIZED PNL",fmt(realized)],["UNREALIZED PNL",fmt(unrealized)],["WIN RATE",winRate.toFixed(1)+"%"],["CLOSED TRADES",String(state.history.length)],["OPEN POSITIONS",String(state.positions.length)]].map(([k,v])=><div key={k} className="rounded-lg bg-black/20 p-3"><p className="text-[9px] text-zinc-500">{k}</p><p className="mt-1 text-sm font-semibold">{v}</p></div>)}
     </div>
-    <div className="mt-3 rounded-lg bg-black/20 p-3 text-[11px] leading-5 text-zinc-400">Rules: score ≥ 60, liquidity ≥ $10k, margin 3% equity per entry, max 3 positions. TP +25% / SL −12% on position ROI. Price updates follow scanner refresh (about 60s); this is a local browser paper simulator, not a continuously running server bot.</div>
+    <div className="mt-3 rounded-lg bg-black/20 p-3 text-[11px] leading-5 text-zinc-400">Rules: score ≥ 60, liquidity ≥ $10k, margin 3% equity per entry, no fixed position-count cap; available demo cash naturally limits new entries. TP +25% / SL −12% on position ROI. Position marks refresh about every 5 seconds from DEX Screener (near-real-time polling, not an exchange WebSocket); new entries are evaluated on each scanner refresh (about 60 seconds). This is a local browser paper simulator, not a continuously running server bot.</div>
     <div className="mt-4"><h3 className="mb-2 text-sm font-semibold">Open paper positions</h3>{state.positions.length===0?<p className="text-xs text-zinc-500">Belum ada posisi. Tekan Start Bot; entry hanya jika kandidat memenuhi filter.</p>:<div className="space-y-2">{state.positions.map(p=>{const pnl=(p.mark-p.entry)*p.qty;return <div key={p.address} className="rounded-lg border border-white/[0.07] bg-black/15 p-3"><div className="flex flex-wrap items-center justify-between gap-2"><div><b className="text-sm">{p.symbol}</b><p className="text-xs text-zinc-300">{p.name}</p></div><b className={pnl>=0?"text-emerald-300":"text-red-300"}>{pnl>=0?"+":""}{fmt(pnl)} ({p.margin>0?(pnl/p.margin*100).toFixed(2):"0.00"}%)</b></div><p className="mt-2 break-all font-mono text-[10px] text-zinc-400">Mint: {p.address}</p><div className="mt-2 flex flex-wrap gap-3 text-[11px]"><a href={"https://dexscreener.com/solana/"+p.address} target="_blank" rel="noreferrer" className="text-violet-300 underline">DEX Screener ↗</a><a href={"https://solscan.io/token/"+p.address} target="_blank" rel="noreferrer" className="text-violet-300 underline">Solscan ↗</a><button onClick={()=>void navigator.clipboard?.writeText(p.address)} className="text-zinc-300 underline">Copy mint</button></div><p className="mt-2 text-[10px] text-zinc-400">Entry {p.entry} · Mark {p.mark} · Qty {p.qty.toLocaleString("en-US",{maximumFractionDigits:2})} · Margin {fmt(p.margin)} · Score {p.score}</p></div>})}</div>}</div>
     <div className="mt-4"><h3 className="mb-2 text-sm font-semibold">Recent realized trades</h3>{state.history.length===0?<p className="text-xs text-zinc-500">Belum ada trade yang ditutup.</p>:<div className="space-y-1">{state.history.slice(0,8).map((t,i)=><div key={t.address+t.closedAt+i} className="rounded bg-black/15 p-3 text-[10px]"><div className="flex items-center justify-between gap-2"><span><b>{t.symbol}</b> · {t.reason}</span><b className={t.pnl>=0?"text-emerald-300":"text-red-300"}>{t.pnl>=0?"+":""}{fmt(t.pnl)} ({((t.roi??(t.margin?(t.pnl/t.margin):0))*100).toFixed(2)}%)</b></div><p className="mt-1 text-zinc-500">Entry {t.entry} → Exit {t.exit} · Margin {fmt(t.margin||0)} · {new Date(t.closedAt).toLocaleString()}</p><a href={"https://dexscreener.com/solana/"+t.address} target="_blank" rel="noreferrer" className="mt-1 inline-block text-violet-300 underline">View coin ↗</a></div>)}</div>}</div>
   </section>;
