@@ -92,7 +92,7 @@ export async function GET() {
       sources: {
         dexScreener: { status: "CONNECTED", note: "Live pair, price, liquidity, volume and transaction data." },
         gmgn: { status: "NEEDS_API_KEY", note: "Wallet labels, holders and cluster analysis are not yet connected." },
-        pumpfun: { status: "NEEDS_DATA_SOURCE", note: "Official API is not a market-wide new-launch feed; a chain indexer/launch feed is needed." }
+        pumpfun: { status: process.env.BITQUERY_API_TOKEN ? "BITQUERY_CONFIGURED" : "NEEDS_API_TOKEN", note: "Pump.fun on-chain launch feed uses Bitquery; see the dedicated launch-feed panel." }
       },
       notice: "Score is a preliminary market-activity heuristic, not proof of organic volume or safe holders. Paid boosts are shown as a warning, never treated as organic demand."
     }, { headers: { "Cache-Control": "no-store, max-age=0" } });
