@@ -61,7 +61,7 @@ export default function DegenBotDashboard() {
         <span className={`rounded-md px-2 py-1 text-[10px] font-semibold ${pump?.connected?"bg-emerald-400/10 text-emerald-300":"bg-amber-400/10 text-amber-300"}`}>{pump?.status?.replaceAll("_"," ")||"CHECKING"}</span>
       </div>
       {pumpError&&<p className="mt-3 text-xs text-red-300">{pumpError}</p>}
-      {!pump?.connected&&<div className="mt-3 rounded-lg bg-black/20 p-3 text-xs leading-5 text-zinc-300">{pump?.message||"Checking Bitquery connection…"}<p className="mt-2 text-[10px] text-zinc-500">Store the token as server-side Cloudflare Worker secret BITQUERY_API_TOKEN. Never put it in frontend code or GitHub.</p></div>}
+      {!pump?.connected&&<div className="mt-3 rounded-lg bg-black/20 p-3 text-xs leading-5 text-zinc-300">{pump?.message||"Checking Bitquery connection…"}<p className="mt-2 text-[10px] text-zinc-500">Store BITQUERY_CLIENT_ID and BITQUERY_CLIENT_SECRET as server-side Cloudflare Worker secrets. Use the OAuth client credentials from your Bitquery application; never put credentials in frontend code or GitHub.</p></div>}
       {pump?.connected&&<div className="mt-3 space-y-2">
         {pump.launches.length===0&&<p className="text-xs text-zinc-400">No launch events returned in this response.</p>}
         {pump.launches.slice(0,12).map(item=><div key={item.mint} className="rounded-lg bg-black/20 p-3">
