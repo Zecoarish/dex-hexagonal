@@ -88,6 +88,7 @@ export async function GET() {
   if (!clientId || !clientSecret) {
     return NextResponse.json({
       connected: false,
+      integration: "BITQUERY_OAUTH_CLIENT_CREDENTIALS",
       status: "NEEDS_OAUTH_CREDENTIALS",
       message: "Add BITQUERY_CLIENT_ID and BITQUERY_CLIENT_SECRET as Cloudflare Worker secrets. Do not use the Client Secret as a Bearer token.",
       launches: []
@@ -123,7 +124,7 @@ export async function GET() {
       payload = JSON.parse(raw);
     } catch {
       return NextResponse.json({
-        connected: false, status: "API_ERROR",
+        connected: false, integration: "BITQUERY_OAUTH_CLIENT_CREDENTIALS", status: "API_ERROR",
         message: `Bitquery returned non-JSON response (HTTP ${response.status}).`,
         launches: []
       }, { status: 502, headers: { "Cache-Control": "no-store" } });
@@ -152,13 +153,13 @@ export async function GET() {
     }).slice(0, 30);
 
     return NextResponse.json({
-      connected: true, status: "CONNECTED", source: "Bitquery Solana on-chain index",
+      connected: true, integration: "BITQUERY_OAUTH_CLIENT_CREDENTIALS", status: "CONNECTED", source: "Bitquery Solana on-chain index",
       scannedAt: new Date().toISOString(), count: launches.length, launches,
       note: "Creation events identify newly minted tokens and creator wallets. This is not holder-distribution or organic-volume analysis yet."
     }, { headers: { "Cache-Control": "no-store, max-age=0" } });
   } catch (error) {
     return NextResponse.json({
-      connected: false, status: "FETCH_ERROR",
+      connected: false, integration: "BITQUERY_OAUTH_CLIENT_CREDENTIALS", status: "FETCH_ERROR",
       message: error instanceof Error ? error.message : "Bitquery request failed",
       launches: []
     }, { status: 502, headers: { "Cache-Control": "no-store" } });
