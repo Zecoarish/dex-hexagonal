@@ -10,6 +10,7 @@ type Candidate = {
   ageHours: number | null; boosted: boolean; warnings: string[]; pairUrl: string | null;
   dex: string; profileIcon: string | null; holderAnalysis: string;
 };
+type PumpFeed = { connected:boolean; status:string; message?:string; note?:string; scannedAt?:string; count?:number; launches:Array<{mint:string;name:string;symbol:string;creator:string|null;createdAt:string|null}> };
 type Scan = {
   success: boolean; source: string; scannedAt: string; profileCount: number; pairCount: number;
   candidates: Candidate[]; sources: Record<string, {status:string;note:string}>; notice: string;
@@ -25,13 +26,16 @@ export default function DegenBotDashboard() {
   const [loading,setLoading] = useState(true);
   const [error,setError] = useState("");
   const [selected,setSelected] = useState<string|null>(null);
+  const [pump,setPump] = useState<PumpFeed|null>(null);
+  const [pumpError,setPumpError] = useState("");
+  const loadPump = useCallback(async () => { try { const r=await fetch("/api/bot/degen/pumpfun",{cache:"no-store"}); const d=await r.json(); setPump(d as PumpFeed); setPumpError(""); } catch(e) { setPumpError(e instanceof Error?e.message:"Pump.fun feed unavailable"); } },[]);
   const load = useCallback(async () => {
     setLoading(true); setError("");
     try { const r=await fetch("/api/bot/degen/scan",{cache:"no-store"}); const d=await r.json(); if(!r.ok) throw new Error(d.error||"Scanner unavailable"); setScan(d as Scan); }
     catch(e){setError(e instanceof Error?e.message:"Failed to scan");}
     finally{setLoading(false);}
   },[]);
-  useEffect(()=>{void load(); const t=window.setInterval(()=>void load(),60000); return()=>window.clearInterval(t);},[load]);
+  useEffect(()=>{void load(); void loadPump(); const t=window.setInterval(()=>{void load();void loadPump();},60000); return()=>window.clearInterval(t);},[load,loadPump]);
   const chosen=scan?.candidates.find(c=>c.address===selected);
   return <main className="mx-auto max-w-6xl p-4 text-white">
     <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
@@ -50,6 +54,23 @@ export default function DegenBotDashboard() {
       <div className="grid gap-2 sm:grid-cols-3">
         {Object.entries(scan?.sources||{dexScreener:{status:"CHECKING",note:"Fetching live public market data."},gmgn:{status:"NEEDS_API_KEY",note:"Wallet labels and cluster analysis require GMGN API access."},pumpfun:{status:"NEEDS_DATA_SOURCE",note:"Need a launch/trade data feed; official API is not market-wide."}}).map(([name,s])=><div key={name} className="rounded-lg bg-black/20 p-3"><div className="flex flex-wrap items-center justify-between gap-2"><span className="text-sm font-semibold">{name==="dexScreener"?"DEX Screener":name==="gmgn"?"GMGN":"Pump.fun"}</span><Status status={s.status}/></div><p className="mt-2 text-xs leading-5 text-zinc-400">{s.note}</p></div>)}
       </div>
+    </section>
+    <section className="mb-4 rounded-xl border border-white/10 bg-[#171321] p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div><h2 className="font-semibold">Pump.fun launch feed</h2><p className="mt-1 text-xs text-zinc-500">On-chain create events · creator wallet and mint address</p></div>
+        <span className={`rounded-md px-2 py-1 text-[10px] font-semibold ${pump?.connected?"bg-emerald-400/10 text-emerald-300":"bg-amber-400/10 text-amber-300"}`}>{pump?.status?.replaceAll("_"," ")||"CHECKING"}</span>
+      </div>
+      {pumpError&&<p className="mt-3 text-xs text-red-300">{pumpError}</p>}
+      {!pump?.connected&&<div className="mt-3 rounded-lg bg-black/20 p-3 text-xs leading-5 text-zinc-300">{pump?.message||"Checking Bitquery connection…"}<p className="mt-2 text-[10px] text-zinc-500">Store the token as server-side Cloudflare Worker secret BITQUERY_API_TOKEN. Never put it in frontend code or GitHub.</p></div>}
+      {pump?.connected&&<div className="mt-3 space-y-2">
+        {pump.launches.length===0&&<p className="text-xs text-zinc-400">No launch events returned in this response.</p>}
+        {pump.launches.slice(0,12).map(item=><div key={item.mint} className="rounded-lg bg-black/20 p-3">
+          <div className="flex items-center justify-between gap-2"><span className="text-sm font-semibold">{item.symbol} <span className="font-normal text-zinc-400">{item.name}</span></span><span className="text-[10px] text-zinc-500">{item.createdAt?new Date(item.createdAt).toLocaleString():"time n/a"}</span></div>
+          <p className="mt-1 break-all font-mono text-[10px] text-zinc-500">Mint: {item.mint}</p>
+          <p className="mt-1 break-all font-mono text-[10px] text-zinc-500">Creator: {item.creator||"not returned"}</p>
+        </div>)}
+        <p className="text-[10px] text-zinc-500">{pump.note}</p>
+      </div>}
     </section>
     <section className="rounded-xl border border-white/10 bg-[#171321] p-4">
       <div className="flex flex-wrap items-center justify-between gap-2"><div><h2 className="font-semibold">Solana token scanner</h2><p className="mt-1 text-xs text-zinc-500">Latest DEX Screener profiles matched to live Solana pairs</p></div><div className="text-right text-[11px] text-zinc-500">{scan?new Date(scan.scannedAt).toLocaleTimeString():"—"}<div>{scan?.candidates.length||0} candidates</div></div></div>
