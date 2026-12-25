@@ -81,7 +81,9 @@ export async function runCompetitionCycle(env:Env) {
    let reservedMargin=(openRows.results||[]).reduce((sum:any,p:any)=>sum+Number(p.margin||0),0);
    for(const p of (openRows.results||[]) as any[]) {
     for(const ev of fundingBySymbol.get(p.symbol)||[]) {
-     const ft=Number(ev.time), rate=Number(ev.fundingRate);\n     const candle=(ev._candles||[]).filter((x:any)=>Number(x.T)<=ft).sort((a:any,b:any)=>Number(b.T)-Number(a.T))[0];\n     const mark=Number(candle?.c);
+     const ft=Number(ev.time), rate=Number(ev.fundingRate);
+     const candle=(ev._candles||[]).filter((x:any)=>Number(x.T)<=ft).sort((a:any,b:any)=>Number(b.T)-Number(a.T))[0];
+     const mark=Number(candle?.c);
      if(!ft||ft<=Number(p.opened_at)||!Number.isFinite(rate)||!Number.isFinite(mark)||mark<=0) continue;
      const signed=(p.side==="LONG"?-1:1)*Number(p.qty)*mark*rate;
      const ins=await DB.prepare("INSERT OR IGNORE INTO bot_comp_funding(email,strategy,position_id,symbol,funding_time,amount,rate,mark_price) VALUES(?,?,?,?,?,?,?,?)").bind(u.email,strategy,p.id,p.symbol,ft,signed,rate,mark).run();
