@@ -50,8 +50,32 @@ export async function POST(req:NextRequest){
  try{
   const u=await auth(req);if(!u)return json({error:"Unauthorized"},401);const {DB,email}=u;await schema(DB);
   const body=await req.json().catch(()=>({}));const action=body.action;
-  if(!["start","stop","reset"].includes(action))return json({error:"Action must be start, stop, or reset"},400);
   const now=Date.now();
+  if(action==="close"){
+   const positionId=String(body.positionId||"").trim();
+   if(!positionId)return json({error:"Missing positionId"},400);
+   const p=await DB.prepare("SELECT * FROM bot_comp_positions WHERE id=? AND email=? AND status='OPEN' LIMIT 1").bind(positionId,email).first() as any;
+   if(!p)return json({error:"Open position not found; it may already be closed"},404);
+   const market=await fetch("https://api.hyperliquid.xyz/info",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type:"metaAndAssetCtxs"}),signal:AbortSignal.timeout(8000)});
+   if(!market.ok)throw new Error("Hyperliquid market data HTTP "+market.status);
+   const payload=await market.json() as any, universe=payload[0]?.universe||[],ctx=payload[1]||[];
+   const index=universe.findIndex((x:any)=>String(x.name)===String(p.symbol));
+   const mark=index>=0?Number(ctx[index]?.markPx||ctx[index]?.midPx):0;
+   if(!(mark>0&&Number.isFinite(mark)))return json({error:"Live mark price unavailable; position was not closed"},503);
+   const feeRate=Number((await DB.prepare("SELECT fee_rate FROM bot_comp_settings WHERE email=?").bind(email).first() as any)?.fee_rate)||FEE;
+   const qty=Number(p.qty),entry=Number(p.entry),entryFee=Number(p.entry_fee||0);
+   const gross=(p.side==="LONG"?1:-1)*(mark-entry)*qty,exitFee=mark*qty*feeRate;
+   const fund=await DB.prepare("SELECT COALESCE(SUM(amount),0) AS total FROM bot_comp_funding WHERE email=? AND strategy=? AND position_id=?").bind(email,p.strategy,p.id).first() as any;
+   const funding=Number(fund?.total||0),net=gross-exitFee-entryFee+funding;
+   const changes=await DB.prepare("UPDATE bot_comp_positions SET status='CLOSED',exit=?,exit_fee=?,gross=?,net=?,closed_at=? WHERE id=? AND email=? AND status='OPEN'").bind(mark,exitFee,gross,net,now,p.id,email).run();
+   if(Number(changes.meta?.changes||0)!==1)return json({error:"Position was already closed; refresh the page"},409);
+   await DB.batch([
+    DB.prepare("UPDATE bot_comp_accounts SET balance=balance+?,gross_pnl=gross_pnl+?,fees=fees+?,net_pnl=net_pnl+? WHERE email=? AND strategy=?").bind(gross-exitFee,gross,exitFee,gross-exitFee,email,p.strategy),
+    DB.prepare("INSERT INTO bot_comp_events(email,strategy,event,symbol,detail,ts) VALUES(?,?,?,?,?,?)").bind(email,p.strategy,"MANUAL_CLOSE",p.symbol,"Manual close at "+mark+"; gross "+gross.toFixed(4)+"; exit fee "+exitFee.toFixed(4)+"; accrued funding "+funding.toFixed(4)+"; net "+net.toFixed(4),now)
+   ]);
+   return json({success:true,action,positionId:p.id,mark,gross,exitFee,funding,net});
+  }
+  if(!["start","stop","reset"].includes(action))return json({error:"Action must be start, stop, reset, or close"},400);
   if(action==="reset"){
    await DB.batch([
     DB.prepare("UPDATE bot_comp_settings SET enabled=0,started_at=NULL,ends_at=NULL,fee_rate=? WHERE email=?").bind(FEE,email),
