@@ -4,7 +4,7 @@ import { getCloudflareContext } from "@opennextjs/cloudflare";
 export const dynamic = "force-dynamic";
 const COOKIE = "hexagonal_session";
 const START = 10000;
-const FEE = 0.0005; // Binance USDⓈ-M regular-user taker assumption per fill
+const FEE = 0.00045; // Hyperliquid base-tier taker fee per fill
 
 async function hash(v:string) {
  const d=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(v));
@@ -43,7 +43,7 @@ export async function GET(req:NextRequest){
    if(mr.ok){const payload=await mr.json() as any;const universe=payload[0]?.universe||[],ctx=payload[1]||[];universe.forEach((x:any,i:number)=>{const p=Number(ctx[i]?.markPx||ctx[i]?.midPx);if(p>0)marks[x.name]=p;});}
   } catch {}
   const livePositions=(positions.results||[]).map((p:any)=>{const mark=marks[p.symbol]||Number(p.entry);const gross=(p.side==="LONG"?1:-1)*(mark-Number(p.entry))*Number(p.qty);const exitFee=mark*Number(p.qty)*FEE;const unrealizedNet=gross-exitFee-Number(p.entry_fee||0)+Number(p.funding||0);return {...p,mark_price:mark,unrealized_gross:gross,estimated_exit_fee:exitFee,unrealized_net:unrealizedNet};});
-  return json({success:true,settings,accounts:accounts.results||[],positions:livePositions,history:history.results||[],funding:funding.results||[],strategies:["EMA_CROSS","BREAKOUT","TREND_PULLBACK"],capital:START,feeModel:{maker:0.0002,taker:FEE,assumption:"taker on entry and exit; no VIP/BNB discount; Binance settled funding events; slippage excluded"}});
+  return json({success:true,settings,accounts:accounts.results||[],positions:livePositions,history:history.results||[],funding:funding.results||[],strategies:["EMA_CROSS","BREAKOUT","TREND_PULLBACK"],capital:START,feeModel:{maker:0.00015,taker:FEE,assumption:"Hyperliquid base-tier taker 0.045% per fill; Hyperliquid funding history; slippage excluded"}});
  }catch(e){console.error("COMPETITION GET",e);return json({error:"Unable to load strategy competition"},500);}
 }
 export async function POST(req:NextRequest){
@@ -65,6 +65,26 @@ export async function POST(req:NextRequest){
    const feeRate=Number((await DB.prepare("SELECT fee_rate FROM bot_comp_settings WHERE email=?").bind(email).first() as any)?.fee_rate)||FEE;
    const qty=Number(p.qty),entry=Number(p.entry),entryFee=Number(p.entry_fee||0);
    const gross=(p.side==="LONG"?1:-1)*(mark-entry)*qty,exitFee=mark*qty*feeRate;
+   // Sync any Hyperliquid funding settlements since the last cron cycle before closing.
+   const fundingResp=await fetch("https://api.hyperliquid.xyz/info",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type:"fundingHistory",coin:p.symbol,startTime:Number(p.opened_at),endTime:now}),signal:AbortSignal.timeout(8000)});
+   if(!fundingResp.ok)throw new Error("Hyperliquid funding history unavailable; position was not closed");
+   const fundingRows=await fundingResp.json() as any[];
+   const candleResp=await fetch("https://api.hyperliquid.xyz/info",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type:"candleSnapshot",req:{coin:p.symbol,interval:"1h",startTime:Number(p.opened_at)-3600000,endTime:now}}),signal:AbortSignal.timeout(8000)});
+   if(!candleResp.ok)throw new Error("Hyperliquid hourly candles unavailable; position was not closed");
+   const candles=await candleResp.json() as any[];
+   for(const ev of (Array.isArray(fundingRows)?fundingRows:[])){
+    const ft=Number(ev.time),rate=Number(ev.fundingRate);
+    if(!ft||ft<=Number(p.opened_at)||!Number.isFinite(rate))continue;
+    const candle=(Array.isArray(candles)?candles:[]).filter((x:any)=>Number(x.T)<=ft).sort((a:any,b:any)=>Number(b.T)-Number(a.T))[0];
+    const settlementMark=Number(candle?.c);
+    if(!(settlementMark>0&&Number.isFinite(settlementMark)))continue;
+    const amount=(p.side==="LONG"?-1:1)*Number(p.qty)*settlementMark*rate;
+    const ins=await DB.prepare("INSERT OR IGNORE INTO bot_comp_funding(email,strategy,position_id,symbol,funding_time,amount,rate,mark_price) VALUES(?,?,?,?,?,?,?,?)").bind(email,p.strategy,p.id,p.symbol,ft,amount,rate,settlementMark).run();
+    if(Number(ins.meta?.changes||0)>0)await DB.batch([
+     DB.prepare("UPDATE bot_comp_accounts SET balance=balance+?,net_pnl=net_pnl+? WHERE email=? AND strategy=?").bind(amount,amount,email,p.strategy),
+     DB.prepare("INSERT INTO bot_comp_events(email,strategy,event,symbol,detail,ts) VALUES(?,?,?,?,?,?)").bind(email,p.strategy,"FUNDING",p.symbol,"Hyperliquid rate "+(rate*100).toFixed(5)+"%; estimated settlement mark "+settlementMark+"; cashflow "+amount.toFixed(5),ft)
+    ]);
+   }
    const fund=await DB.prepare("SELECT COALESCE(SUM(amount),0) AS total FROM bot_comp_funding WHERE email=? AND strategy=? AND position_id=?").bind(email,p.strategy,p.id).first() as any;
    const funding=Number(fund?.total||0),net=gross-exitFee-entryFee+funding;
    const changes=await DB.prepare("UPDATE bot_comp_positions SET status='CLOSED',exit=?,exit_fee=?,gross=?,net=?,closed_at=? WHERE id=? AND email=? AND status='OPEN'").bind(mark,exitFee,gross,net,now,p.id,email).run();
