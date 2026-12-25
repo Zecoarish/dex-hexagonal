@@ -5,7 +5,7 @@ import { Activity, AlertTriangle, ExternalLink, Flame, RefreshCw, ShieldAlert, W
 import DegenPaperEngine from "./DegenPaperEngine";
 
 type Candidate = {
-  address: string; name: string; symbol: string; priceUsd: number; liquidityUsd: number;
+  address: string; name: string; symbol: string; priceUsd: number; marketCapUsd: number; liquidityUsd: number;
   volume1h: number; volume24h: number; change1h: number; change24h: number;
   buys1h: number; sells1h: number; score: number; buyRatio: number; txns1h: number;
   ageHours: number | null; boosted: boolean; warnings: string[]; pairUrl: string | null;
@@ -36,7 +36,7 @@ export default function DegenBotDashboard() {
     catch(e){setError(e instanceof Error?e.message:"Failed to scan");}
     finally{setLoading(false);}
   },[]);
-  useEffect(()=>{void load(); void loadPump(); const t=window.setInterval(()=>{void load();void loadPump();},20000); return()=>window.clearInterval(t);},[load,loadPump]);
+  useEffect(()=>{void load(); void loadPump(); const t=window.setInterval(()=>{void load();void loadPump();},1000); return()=>window.clearInterval(t);},[load,loadPump]);
   const chosen=scan?.candidates.find(c=>c.address===selected);
   return <main className="mx-auto max-w-6xl p-4 text-white">
     <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
@@ -94,7 +94,7 @@ export default function DegenBotDashboard() {
           </div>
           <div className="mt-3 grid grid-cols-3 gap-2 text-xs sm:grid-cols-5">
             <div><p className="text-[10px] text-zinc-500">Price</p><p className="mt-0.5 font-mono">{price(c.priceUsd)}</p></div>
-            <div><p className="text-[10px] text-zinc-500">Liquidity</p><p className="mt-0.5 font-mono">{money(c.liquidityUsd)}</p></div>
+            <div><p className="text-[10px] text-zinc-500">MCAP</p><p className="mt-0.5 font-mono">{money(c.marketCapUsd)}</p></div><div><p className="text-[10px] text-zinc-500">Liquidity</p><p className="mt-0.5 font-mono">{money(c.liquidityUsd)}</p></div>
             <div><p className="text-[10px] text-zinc-500">Vol 1h</p><p className="mt-0.5 font-mono">{money(c.volume1h)}</p></div>
             <div><p className="text-[10px] text-zinc-500">Buy ratio 1h</p><p className="mt-0.5 font-mono">{c.buyRatio}%</p></div>
             <div><p className="text-[10px] text-zinc-500">1h change</p><p className={`mt-0.5 font-mono ${c.change1h>=0?"text-emerald-300":"text-red-300"}`}>{c.change1h>=0?"+":""}{c.change1h.toFixed(1)}%</p></div>
