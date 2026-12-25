@@ -72,13 +72,13 @@ export async function GET() {
       const metrics = scorePair(pair);
       const boosted = boostAddresses.has(address) || num(pair.boosts?.active) > 0;
       const warnings: string[] = [];
-      if (num(pair.liquidity?.usd) < 10_000) warnings.push("Thin liquidity");
+      if (num(pair.liquidity?.usd) < 1_000) warnings.push("Very thin liquidity");\n      if (!(num(pair.marketCap) || num(pair.fdv))) warnings.push("Market cap unavailable; excluded from auto-entry");
       if (metrics.ageHours !== null && metrics.ageHours < 1) warnings.push("Very new pool");
       if (metrics.buyRatio < 40) warnings.push("Sell pressure");
       if (boosted) warnings.push("Paid boost visibility");
       return {
         address, name: pair.baseToken?.name || "Unknown", symbol: pair.baseToken?.symbol || "—",
-        priceUsd: num(pair.priceUsd), liquidityUsd: num(pair.liquidity?.usd), volume1h: num(pair.volume?.h1),
+        priceUsd: num(pair.priceUsd), marketCapUsd: num(pair.marketCap) || num(pair.fdv), liquidityUsd: num(pair.liquidity?.usd), volume1h: num(pair.volume?.h1),
         volume24h: num(pair.volume?.h24), change1h: num(pair.priceChange?.h1), change24h: num(pair.priceChange?.h24),
         buys1h: num(pair.txns?.h1?.buys), sells1h: num(pair.txns?.h1?.sells),
         ...metrics, boosted, warnings, pairUrl: pair.url || profileByAddress.get(address)?.url || null,
