@@ -38,8 +38,8 @@ export default function DegenPaperEngine({candidates}:{candidates:Candidate[]}) 
       const equity=cash+positions.reduce((s,p)=>s+p.margin+(p.mark-p.entry)*p.qty,0);
       const entries=candidates.filter(c=>!open.has(c.address)&&!prev.blockedAddresses.includes(c.address)&&c.priceUsd>0&&c.marketCapUsd>0&&c.marketCapUsd<10000);
       for(const c of entries){
-        const margin=Math.min(cash,equity*0.03);
-        if(margin<25)continue;
+        const margin=Math.min(cash,1);
+        if(margin<1)continue;
         const qty=margin/c.priceUsd;
         positions.push({address:c.address,symbol:c.symbol,name:c.name,entry:c.priceUsd,mark:c.priceUsd,qty,margin,openedAt:new Date().toISOString(),score:c.score});
         cash-=margin;open.add(c.address);
