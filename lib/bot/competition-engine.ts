@@ -1,7 +1,7 @@
 type Env = { DB: any };
 const INFO = "https://api.hyperliquid.xyz/info";
 const START = 10000;
-const FEE = 0.0005; // Binance USDⓈ-M regular-user taker assumption per fill
+const FEE = 0.00045; // Hyperliquid base-tier taker fee per fill
 const STRATEGIES = ["EMA_CROSS", "BREAKOUT", "TREND_PULLBACK"] as const;
 type Strategy = typeof STRATEGIES[number];
 
@@ -51,21 +51,23 @@ export async function runCompetitionCycle(env:Env) {
   const vals=await Promise.all(batch.map(async(m:any)=>{try{const x=await info({type:"candleSnapshot",req:{coin:m.symbol,interval:"15m",startTime:now-40*15*60000,endTime:now}}) as any[]; return Array.isArray(x)&&x.length>30?x.slice(0,-1).map(v=>Number(v.c)):null;}catch{return null;}}));
   batch.forEach((m:any,j:number)=>{if(vals[j]?.length)closes.set(m.symbol,vals[j]!);});
  }
- // Pull settled Binance USD-M funding events for symbols with open paper positions.
- // Funding history returns actual settlement timestamps, rates and mark prices.
+ // Pull Hyperliquid's hourly funding history for each open market.
+ // Historical endpoint supplies applied rates/times; use the last completed hourly candle close
+ // at/before settlement as an estimated settlement mark (fundingHistory has no markPx field).
  const fundingBySymbol=new Map<string,any[]>();
  const fundingUnavailable=new Set<string>();
  const openAll=await DB.prepare("SELECT DISTINCT symbol,MIN(opened_at) AS since FROM bot_comp_positions WHERE status='OPEN'").all();
  for(const row of (openAll.results||[]) as any[]) {
   try {
-   const url="https://fapi.binance.com/fapi/v1/fundingRate?symbol="+encodeURIComponent(row.symbol.endsWith("USDT")?row.symbol:row.symbol+"USDT")+"&startTime="+Math.max(0,Number(row.since||now)-8*60*60*1000)+"&endTime="+now+"&limit=1000";
-   const r=await fetch(url,{signal:AbortSignal.timeout(7000)});
-   if(!r.ok) throw new Error("Binance funding HTTP "+r.status);
-   const events=await r.json() as any[];
-   fundingBySymbol.set(row.symbol,Array.isArray(events)?events:[]);
+   const [fr,cr]=await Promise.all([
+    info({type:"fundingHistory",coin:row.symbol,startTime:Math.max(0,Number(row.since||now)-60*60*1000),endTime:now}),
+    info({type:"candleSnapshot",req:{coin:row.symbol,interval:"1h",startTime:Math.max(0,Number(row.since||now)-2*60*60*1000),endTime:now}})
+   ]);
+   if(!Array.isArray(fr)||!Array.isArray(cr))throw new Error("Unexpected Hyperliquid funding response");
+   fundingBySymbol.set(row.symbol,fr.map((x:any)=>({...x,_candles:cr})));
   } catch(e) {
    fundingUnavailable.add(row.symbol);
-   console.warn("Funding unavailable for "+row.symbol,e);
+   console.warn("Hyperliquid funding unavailable for "+row.symbol,e);
   }
  }
  let processed=0;
@@ -79,14 +81,14 @@ export async function runCompetitionCycle(env:Env) {
    let reservedMargin=(openRows.results||[]).reduce((sum:any,p:any)=>sum+Number(p.margin||0),0);
    for(const p of (openRows.results||[]) as any[]) {
     for(const ev of fundingBySymbol.get(p.symbol)||[]) {
-     const ft=Number(ev.fundingTime), rate=Number(ev.fundingRate), mark=Number(ev.markPrice);
+     const ft=Number(ev.time), rate=Number(ev.fundingRate);\n     const candle=(ev._candles||[]).filter((x:any)=>Number(x.T)<=ft).sort((a:any,b:any)=>Number(b.T)-Number(a.T))[0];\n     const mark=Number(candle?.c);
      if(!ft||ft<=Number(p.opened_at)||!Number.isFinite(rate)||!Number.isFinite(mark)||mark<=0) continue;
      const signed=(p.side==="LONG"?-1:1)*Number(p.qty)*mark*rate;
      const ins=await DB.prepare("INSERT OR IGNORE INTO bot_comp_funding(email,strategy,position_id,symbol,funding_time,amount,rate,mark_price) VALUES(?,?,?,?,?,?,?,?)").bind(u.email,strategy,p.id,p.symbol,ft,signed,rate,mark).run();
      if(Number(ins.meta?.changes||0)>0) {
       await DB.batch([
        DB.prepare("UPDATE bot_comp_accounts SET balance=balance+?,net_pnl=net_pnl+? WHERE email=? AND strategy=?").bind(signed,signed,u.email,strategy),
-       DB.prepare("INSERT INTO bot_comp_events(email,strategy,event,symbol,detail,ts) VALUES(?,?,?,?,?,?)").bind(u.email,strategy,"FUNDING",p.symbol,"Rate "+(rate*100).toFixed(4)+"%; cashflow "+signed.toFixed(4),ft)
+       DB.prepare("INSERT INTO bot_comp_events(email,strategy,event,symbol,detail,ts) VALUES(?,?,?,?,?,?)").bind(u.email,strategy,"FUNDING",p.symbol,"Hyperliquid rate "+(rate*100).toFixed(5)+"%; estimated settlement mark "+mark+"; cashflow "+signed.toFixed(5),ft)
       ]);
      }
     }
@@ -94,7 +96,7 @@ export async function runCompetitionCycle(env:Env) {
    for(const m of markets) {
     const c=closes.get(m.symbol); if(!c) continue;
     const sig=signalFor(strategy,c), p=opened.get(m.symbol) as any;
-    // Never close a position while Binance funding history is unavailable: doing so would silently omit funding paid/received.
+    // Never close a position while Hyperliquid funding history is unavailable: doing so would silently omit funding paid/received.
     if(p && fundingUnavailable.has(m.symbol)) continue;
     if(p) {
       const crossed=sig && sig!==p.side;
