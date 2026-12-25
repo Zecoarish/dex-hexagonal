@@ -72,7 +72,8 @@ export async function GET() {
       const metrics = scorePair(pair);
       const boosted = boostAddresses.has(address) || num(pair.boosts?.active) > 0;
       const warnings: string[] = [];
-      if (num(pair.liquidity?.usd) < 1_000) warnings.push("Very thin liquidity");\n      if (!(num(pair.marketCap) || num(pair.fdv))) warnings.push("Market cap unavailable; excluded from auto-entry");
+      if (num(pair.liquidity?.usd) < 1_000) warnings.push("Very thin liquidity");
+      if (!(num(pair.marketCap) || num(pair.fdv))) warnings.push("Market cap unavailable; excluded from auto-entry");
       if (metrics.ageHours !== null && metrics.ageHours < 1) warnings.push("Very new pool");
       if (metrics.buyRatio < 40) warnings.push("Sell pressure");
       if (boosted) warnings.push("Paid boost visibility");
