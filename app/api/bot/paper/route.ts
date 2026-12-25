@@ -87,6 +87,26 @@ export async function POST(req: NextRequest) {
     const { DB, email } = user;
     await schema(DB);
     const body = await req.json().catch(() => ({}));
+    if (body.action === "close") {
+      const positionId = String(body.positionId || "");
+      if (!positionId) return json({ error: "Missing positionId" }, 400);
+      const position = await DB.prepare("SELECT id, symbol, side, qty, entry_price FROM bot_paper_positions WHERE id = ? AND email = ? AND status = 'OPEN' LIMIT 1").bind(positionId, email).first() as any;
+      if (!position) return json({ error: "Open position not found" }, 404);
+      const [meta, contexts] = await fetch("https://api.hyperliquid.xyz/info", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type: "metaAndAssetCtxs" }), signal: AbortSignal.timeout(7000) }).then(async res => { if (!res.ok) throw new Error("Hyperliquid mark price unavailable"); return res.json() as Promise<any>; });
+      const index = (meta?.universe || []).findIndex((a: any) => a.name === position.symbol);
+      const mark = Number(index >= 0 ? contexts?.[index]?.markPx || contexts?.[index]?.midPx : 0);
+      if (!(mark > 0)) return json({ error: "Could not get a valid live mark price; position was not closed" }, 502);
+      const qty = Number(position.qty), entry = Number(position.entry_price);
+      const pnl = (position.side === "LONG" ? mark - entry : entry - mark) * qty;
+      const closedAt = new Date().toISOString();
+      const result = await DB.prepare("UPDATE bot_paper_positions SET status = 'CLOSED', exit_price = ?, realized_pnl = ?, closed_at = ? WHERE id = ? AND email = ? AND status = 'OPEN'").bind(mark, pnl, closedAt, positionId, email).run();
+      if (result.meta?.changes !== 1) return json({ error: "Position was already closed; refresh the dashboard" }, 409);
+      await DB.batch([
+        DB.prepare("UPDATE bot_paper_accounts SET balance = balance + ?, realized_pnl = realized_pnl + ?, updated_at = CURRENT_TIMESTAMP WHERE email = ?").bind(pnl, pnl, email),
+        DB.prepare("INSERT INTO bot_paper_events (email, event, symbol, detail) VALUES (?, 'MANUAL_CLOSE', ?, ?)").bind(email, position.symbol, `Manually closed at ${mark}; realized PnL ${pnl.toFixed(4)} USDC.`)
+      ]);
+      return json({ success: true, action: "close", symbol: position.symbol, mark, realizedPnl: pnl, execution: "PAPER_ONLY" });
+    }
     if (body.action !== "start" && body.action !== "stop" && body.action !== "reset") {
       return json({ error: "Action must be start, stop, or reset" }, 400);
     }
