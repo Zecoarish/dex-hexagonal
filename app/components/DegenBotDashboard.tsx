@@ -36,7 +36,7 @@ export default function DegenBotDashboard() {
     catch(e){setError(e instanceof Error?e.message:"Failed to scan");}
     finally{setLoading(false);}
   },[]);
-  useEffect(()=>{void load(); void loadPump(); const t=window.setInterval(()=>{void load();void loadPump();},60000); return()=>window.clearInterval(t);},[load,loadPump]);
+  useEffect(()=>{void load(); void loadPump(); const t=window.setInterval(()=>{void load();void loadPump();},20000); return()=>window.clearInterval(t);},[load,loadPump]);
   const chosen=scan?.candidates.find(c=>c.address===selected);
   return <main className="mx-auto max-w-6xl p-4 text-white">
     <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
