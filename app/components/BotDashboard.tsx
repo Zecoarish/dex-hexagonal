@@ -47,7 +47,7 @@ export default function BotDashboard() {
   const [refreshing, setRefreshing] = useState(false);
 
   async function loadPaper(range = equityRange) { const r=await fetch("/api/bot/paper?range="+encodeURIComponent(range),{cache:"no-store"}); const d=await r.json(); if(!r.ok) throw new Error(d.error||"Paper account unavailable"); setPaper(d as PaperData); }
-  async function paperAction(action:"start"|"stop"|"reset") { if(action==="reset"&&!window.confirm("Reset paper account to $10,000 and erase history?")) return; setPaperBusy(true); setPaperError(""); try { const r=await fetch("/api/bot/paper",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action})}); const d=await r.json(); if(!r.ok) throw new Error(d.error||"Action failed"); await loadPaper(); } catch(e){setPaperError(e instanceof Error?e.message:"Action failed");} finally{setPaperBusy(false);} }
+  async function paperAction(action:"start"|"stop"|"reset"|"close", positionId?:string, symbol?:string) { if(action==="reset"&&!window.confirm("Reset paper account to $10,000 and erase history?")) return; if(action==="close"&&!window.confirm(`Close ${symbol||"this position"} at the latest Hyperliquid mark price? This realizes the simulated PnL.`)) return; setPaperBusy(true); setPaperError(""); try { const r=await fetch("/api/bot/paper",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action,positionId})}); const d=await r.json(); if(!r.ok) throw new Error(d.error||"Action failed"); await loadPaper(); } catch(e){setPaperError(e instanceof Error?e.message:"Action failed");} finally{setPaperBusy(false);} }
 
   async function loadMarket() {
     setRefreshing(true);
@@ -161,10 +161,11 @@ export default function BotDashboard() {
               <div className="rounded-lg bg-black/20 p-3"><p className="text-xs text-zinc-500">Account equity</p><p className="font-mono text-xl">${equity.toFixed(2)}</p><p className={`mt-1 text-[10px] ${unrealized>=0?"text-emerald-300":"text-red-300"}`}>Floating PnL ${unrealized>=0?"+":""}${unrealized.toFixed(2)}</p></div>
             </div>
             <div className="mt-2 rounded-lg bg-black/20 p-3"><div className="flex justify-between gap-2"><p className="text-xs text-zinc-500">Realized PnL</p><p className={`font-mono text-sm ${(paper.account?.realized_pnl??0)>=0?"text-emerald-300":"text-red-300"}`}>${(paper.account?.realized_pnl??0)>=0?"+":""}${Number(paper.account?.realized_pnl??0).toFixed(2)}</p></div></div>
-            <h3 className="mt-4 text-sm font-semibold">Open positions ({markedPositions.length}/20)</h3>
+            <h3 className="mt-4 text-sm font-semibold">Open positions ({markedPositions.length})</h3>
             {markedPositions.length===0?<p className="mt-2 text-xs text-zinc-500">No open positions.</p>:<div className="mt-2 space-y-2">{markedPositions.map(p=><div key={p.id} className="rounded-lg bg-black/20 p-3 text-xs">
               <div className="flex items-center justify-between gap-2"><b>{p.symbol} · {p.side}</b><b className={p.pnl>=0?"text-emerald-300":"text-red-300"}>{p.pnl>=0?"+":""}${p.pnl.toFixed(2)} ({p.roi>=0?"+":""}{p.roi.toFixed(2)}%)</b></div>
               <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-zinc-400"><span>Entry: <b className="text-zinc-200">{money(Number(p.entry_price))}</b></span><span>Mark: <b className="text-zinc-200">{money(p.mark)}</b>{!p.hasLiveMark&&" · stale"}</span><span>Qty: <b className="text-zinc-200">{Number(p.qty).toLocaleString("en-US",{maximumFractionDigits:4})}</b></span><span>Notional: <b className="text-zinc-200">${(Number(p.qty)*p.mark).toFixed(2)}</b></span><span>Trailing SL: <b className="text-zinc-200">{money(Number(p.stop_price))}</b></span><span>Margin: <b className="text-zinc-200">${money(Number(p.margin)||0)}</b></span><span>Leverage: <b className="text-zinc-200">{Number(p.leverage)||50}x sim.</b></span></div>
+              <div className="mt-3 flex justify-end"><button disabled={paperBusy||!p.hasLiveMark} onClick={()=>paperAction("close",p.id,p.symbol)} className="rounded-lg border border-red-400/30 bg-red-500/10 px-3 py-2 text-[11px] font-semibold text-red-300 disabled:opacity-40">{paperBusy?"Processing…":"Close position"}</button></div>
             </div>)}</div>}
           </>;
         })()}
