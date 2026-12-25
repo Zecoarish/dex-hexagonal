@@ -117,7 +117,7 @@ export default function DegenPaperEngine({candidates}:{candidates:Candidate[]}) 
   if(!ready)return null;
   return <section className="mb-4 rounded-xl border border-violet-400/20 bg-[#171321] p-4">
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <div><p className="text-[10px] tracking-widest text-violet-300">PAPER EXECUTION ENGINE</p><h2 className="mt-1 text-lg font-semibold">Degen Bot Control</h2><p className="mt-1 text-xs text-zinc-400">BRUTAL MODE · $1 per token · MCAP < $10k · no TP/SL · paper only</p></div>
+      <div><p className="text-[10px] tracking-widest text-violet-300">PAPER EXECUTION ENGINE</p><h2 className="mt-1 text-lg font-semibold">Degen Bot Control</h2><p className="mt-1 text-xs text-zinc-400">BRUTAL MODE · $1 per token · MCAP &lt; $10k · no TP/SL · paper only</p></div>
       <div className="flex gap-2"><button onClick={()=>setState(s=>({...s,active:!s.active}))} className={`rounded-lg px-4 py-2 text-xs font-bold ${state.active?"bg-red-500/15 text-red-300 border border-red-400/30":"bg-emerald-400 text-black"}`}>{state.active?"STOP BOT":"START BOT"}</button><button onClick={reset} className="rounded-lg border border-white/10 px-3 py-2 text-xs text-zinc-400">Reset</button></div>
     </div>
     <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
